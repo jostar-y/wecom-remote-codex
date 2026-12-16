@@ -1,0 +1,14 @@
+{
+  "name": "wecom-remote",
+  "version": "0.2.4",
+  "description": "Control persistent Codex threads from WeCom on Windows, with session cards, approvals and automatic startup.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "WeCom Remote",
+    "shortDescription": "Manage Codex sessions from WeCom",
+    "defaultPrompt": [
+      "Help me start and pair WeCom Remote."
+    ]
+  },
+  "mcpServers": "./.mcp.json"
+}

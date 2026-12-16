@@ -1,0 +1,17 @@
+{
+  "name": "wecom-local",
+  "plugins": [
+    {
+      "name": "wecom-remote",
+      "source": {
+        "source": "local",
+        "path": "./wecom-remote"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "wecom-remote": {
+      "command": "node",
+      "args": [
+        "./mcp.mjs"
+      ],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

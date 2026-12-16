@@ -1,0 +1,110 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import fs from 'node:fs'
+import os from 'node:os'
+import {EventEmitter} from 'node:events'
+import {setTimeout as sleep} from 'node:timers/promises'
+import {createRemote} from '../wecom-remote/lib/core/remote.mjs'
+import {defaults,createBindCode,readUserConfig} from '../wecom-remote/lib/core/config.mjs'
+import {WeComTransport} from '../wecom-remote/lib/core/wecom.mjs'
+import {adapter,events} from '../wecom-remote/lib/host.mjs'
+import {lastTurn} from '../wecom-remote/lib/core/recap.mjs'
+
+function fixture(t){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wecom-local-test-'))
+  const config={...defaults(dir),botId:'fixture',secret:'dummy-token',remoteConfirm:'ask',nameWaitMs:20}
+  let r,n=0
+  const sent=[],calls=[]
+  const thread={id:'test',cwd:dir,preview:'',updatedAt:Date.now()/1000,status:{type:'idle'},turns:[]}
+  const api={async call(method,p){
+    calls.push([method,p])
+    if(method==='thread/list')return {data:[thread]}
+    if(method==='thread/start'||method==='thread/read'||method==='thread/resume')return {thread,model:'m'}
+    if(method==='thread/goal/get')return {goal:null}
+    if(method==='model/list')return {data:[{model:'m',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'high'}]}]}
+    if(method==='turn/start')return {turn:{id:'turn-'+ ++n}}
+    return {}
+  }}
+  const client=Object.assign(new EventEmitter(),{connect(){this.emit('authenticated')},disconnect(){},async sendMessage(to,data){sent.push([to,data])}})
+  const host=adapter(api,dir,()=>r)
+  r=createRemote({host,dir,config,createTransport:opts=>new WeComTransport({...opts,client,textCoalesceMs:1})})
+  r.start()
+  t.after(async()=>{await r.stop('test',{notify:false});fs.rmSync(dir,{recursive:true,force:true})})
+  let seq=0
+  const say=async(content,userid='owner')=>{
+    client.emit('message',{headers:{req_id:'req'+ ++seq},body:{msgid:'msg'+seq,aibotid:'fixture',chattype:'single',from:{userid},msgtype:'text',text:{content}}})
+    await sleep(18);await r.transport.inbound;await sleep(20)
+  }
+  return {r,api,dir,sent,calls,host,say,bind:()=>say(createBindCode(dir))}
+}
+test('private binding survives restart without saving the bot secret, help aliases and sessions',async t=>{
+  const f=fixture(t)
+  await f.bind()
+  assert.deepEqual(readUserConfig(f.dir),{ownerUserId:'owner'})
+  await f.say('创建会话','other')
+  assert.ok(!f.calls.some(([m])=>m==='thread/start'))
+  await f.say('创建会话')
+  assert.equal(f.calls.filter(([m])=>m==='thread/start').length,1)
+  const help=await f.r.handleCommand('帮助')
+  assert.deepEqual(await f.r.handleCommand('/help'),help)
+  for(const word of ['插话','最近会话','历史会话','权限模式','创建后台会话','产物','重启'])assert.ok(JSON.stringify(help).includes(word))
+  await f.say('ping')
+  const p=f.calls.find(([m])=>m==='turn/start')[1]
+  assert.equal(p.input[0].text,'ping')
+  assert.equal(p.sandboxPolicy.type,'readOnly')
+  f.api.event('item/completed',{threadId:'test',item:{type:'agentMessage',text:'pong'}})
+  f.api.event('turn/completed',{threadId:'test',turn:{id:'turn-1',status:'completed'}})
+  await sleep(120)
+  assert.match(JSON.stringify(f.sent),/pong/)
+})
+test('queue, steer, model, permission cap, interrupt and goal',async t=>{
+  const {host,calls,api}=fixture(t)
+  const id=await host.createSession()
+  await host.selectModel(id,{model:'m',reasoningEffort:'high'})
+  await assert.rejects(host.setPermission(id,'workspace-write'))
+  await host.prompt(id,'wecom-a','first')
+  await host.prompt(id,'wecom-b','later')
+  await host.prompt(id,'wecom-c','addition','steer')
+  assert.equal(calls.filter(([m])=>m==='turn/start').length,1)
+  assert.equal(calls.find(([m])=>m==='turn/start')[1].effort,'high')
+  assert.equal(calls.find(([m])=>m==='turn/steer')[1].expectedTurnId,'turn-1')
+  await host.cancel(id)
+  assert.equal(calls.at(-1)[1].turnId,'turn-1')
+  api.event('turn/completed',{threadId:id,turn:{id:'turn-1',status:'interrupted'}})
+  await sleep(1)
+  assert.equal(calls.filter(([m])=>m==='turn/start').length,2)
+  await host.goal(id,'pause')
+  assert.equal(calls.at(-1)[1].status,'paused')
+})
+test('saved turn recap includes user and final answer',()=>{
+  const tr=lastTurn(events([{status:'completed',items:[{type:'userMessage',content:[{type:'text',text:'question'}]},{type:'agentMessage',text:'answer'}]}]))
+  assert.equal(tr.prompt,'question');assert.equal(tr.text,'answer')
+})
+import {WebSocketServer} from '../wecom-remote/vendor/ws/wrapper.mjs'
+import {once} from 'node:events'
+test('bundled SDK signs in to loopback and returns the real help menu', {timeout:8000},async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wecom-ws-test-'))
+  const wss=new WebSocketServer({host:'127.0.0.1',port:0})
+  await once(wss,'listening')
+  const config={...defaults(dir),botId:'fixture',secret:'fake',ownerUserId:'tester',wsUrl:'ws://127.0.0.1:'+wss.address().port,remoteConfirm:'ask'}
+  const remote=createRemote({config,dir,host:{async listSessions(){return []}}})
+  t.after(async()=>{await remote.stop('test',{notify:false});for(const c of wss.clients)c.terminate();wss.close();fs.rmSync(dir,{recursive:true,force:true})})
+  const received=[]
+  wss.on('connection',ws=>ws.on('message',data=>{
+    const f=JSON.parse(data)
+    received.push(f)
+    ws.send(JSON.stringify({headers:f.headers,errcode:0,errmsg:'ok'}))
+    if(f.cmd==='aibot_subscribe')ws.send(JSON.stringify({cmd:'aibot_msg_callback',headers:{req_id:'message1'},body:{msgid:'one',aibotid:'fixture',chattype:'single',from:{userid:'tester'},msgtype:'text',text:{content:'帮助'}}}))
+  }))
+  remote.start()
+  for(let i=0;i<80&&!JSON.stringify(received).includes('最近会话');i++)await sleep(50)
+  assert.equal(received[0]?.cmd,'aibot_subscribe')
+  assert.match(JSON.stringify(received),/最近会话/)
+})
+import {authStatus} from '../wecom-remote/lib/auth-status.mjs'
+test('authentication status only exposes known categories and the error number',()=>{
+  assert.equal(authStatus(Error('Authentication failed: invalid bot_id or secret, private detail (code: 12345)')),'WeCom authentication rejected. Error 12345 (invalid Bot ID or Secret)')
+  assert.equal(authStatus(Error('Authentication failed: sensitive detail (code: 40058)')),'WeCom authentication rejected. Error 40058')
+  assert.equal(authStatus(Error('socket error')),'')
+})
