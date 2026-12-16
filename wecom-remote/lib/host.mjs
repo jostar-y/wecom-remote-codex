@@ -1,3 +1,4 @@
+import {notifications} from './notifications.mjs'
 import path from 'node:path'
 import fs from 'node:fs'
 import {randomUUID} from 'node:crypto'
@@ -46,6 +47,7 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
   }
   function begin(id,turn){
     if(running.get(id)===turn.id)return
+    monitor.handled(id,turn.id)
     const m=pending.get(id)
     pending.delete(id);running.set(id,turn.id)
     remote().turnBegin(id,m?{rpcId:m.rpcId,text:m.text}:{trigger:'goal'})
@@ -80,6 +82,7 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
       if(p.item.type==='agentMessage'&&p.item.phase!=='commentary')r.output(id,p.item.text)
     }
     if(method==='turn/completed'&&running.get(id)===p.turn.id){
+      monitor.handled(id,p.turn.id)
       running.delete(id)
       r.turnEnd(id,{kind:kind(p.turn.status),error:p.turn.error?.message||''})
       r.sessionStatus(id,false);drain(id)
@@ -112,38 +115,11 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
     throw Error('Unsupported request')
   }
 
-  let since=0,polling=false
-  const reported=new Set()
+  const monitor=notifications(call,(t,text)=>remote().desktopResult(info(t),text))
   const host={
-    follow(on){since=on?Date.now():0;reported.clear()},
-    async poll(){
-      if(!since||polling)return
-      polling=true
-      const epoch=since
-      try{
-        const {data}=await call('thread/list',{limit:30,sortKey:'updated_at',archived:false})
-        for(const t of data){
-          if(!since||epoch!==since)return
-          if(opened.has(t.id)||t.updatedAt*1000<since)continue
-          const full=await read(t.id,true).catch(()=>null)
-          for(const turn of full?.turns||[]){
-            if(!since||epoch!==since||opened.has(t.id))break
-            if(turn.status==='inProgress'||turn.completedAt*1000<since||reported.has(turn.id))continue
-            reported.add(turn.id)
-            const r=remote()
-            r.sessionSeen(info(full))
-            const text=turn.items.find(i=>i.type==='userMessage')?.content?.map(c=>c.text).join(' ')
-            r.turnBegin(t.id,{text})
-            for(const i of turn.items){
-              for(const ev of itemEvents(i))r.ingest(t.id,ev)
-              if(i.type==='agentMessage'&&i.phase!=='commentary')r.output(t.id,i.text)
-            }
-            r.turnEnd(t.id,{kind:kind(turn.status)})
-            r.sessionStatus(t.id,false)
-          }
-        }
-      }finally{polling=false}
-    },
+    follow:monitor.follow,
+    poll:monitor.poll,
+    get noticesEnabled(){return monitor.enabled},
     async listSessions(){
       let cursor,rows=[]
       do{

@@ -2,7 +2,9 @@
 
 Use a private WeCom chat to select a saved Codex thread, send a task, follow progress, and receive the result on your phone. The plugin runs on Windows and uses a dedicated WeCom intelligent bot in long-connection mode.
 
-**Preview release 0.2.4** · Windows · Node.js 22.19+ · Codex Desktop and CLI
+**Preview release 0.2.5** · Windows · Node.js 22.19+ · Codex Desktop and CLI
+
+**Automatic notifications** — Once paired, the listener forwards new final replies from all top-level conversations across your account, including archived threads, to the paired WeCom user. Send `mute` to pause or `remote` to resume. This preference survives restarts.
 
 ## Install
 

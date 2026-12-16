@@ -42,10 +42,18 @@ async function main(secret){
     if(!config.ownerUserId&&!readBind(dir))createBindCode(dir)
   })
   let count=0
+  const health=(value)=>fs.writeFileSync(file('notifications.txt'),value,'ascii')
+  async function scan(){
+    try{
+      const result=await host.poll()
+      if(result)health(result.failures?'Retrying unavailable conversations':'Monitoring all conversations')
+    }catch{health('Retrying conversation list')}
+  }
   tick=setInterval(()=>{
     const {connected,bound}=remote.transport.status()
     state(connected?(bound?'Connected and paired':'Connected - pairing required'):fault||'Connecting to WeCom')
-    if(connected&&bound&&++count%5===0)void host.poll().catch(()=>{})
+    if(!bound||!host.noticesEnabled)health(bound?'Muted':'Waiting for pairing')
+    else if(count++%5===0)void scan()
   },1000)
 }
 const lines=createInterface({input:process.stdin})

@@ -46,7 +46,7 @@ export async function server(exe, cwd, onExit=()=>{}) {
   })
   function methodName(e){return 'RPC '+Number(e.code)+' '+String(e.message||'').split('\n')[0].slice(0,100)}
   try{
-    await api.call('initialize',{clientInfo:{name:'wecom_remote',title:'WeCom Remote',version:'0.2.4'},capabilities:{experimentalApi:true}})
+    await api.call('initialize',{clientInfo:{name:'wecom_remote',title:'WeCom Remote',version:'0.2.5'},capabilities:{experimentalApi:true}})
     write({method:'initialized'})
     return api
   }catch(e){api.close();throw e}

@@ -940,10 +940,10 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
     const histRows = (rows) => rows.filter((t) => t.kind === "history");
     let currentKey = null;
     let currentSessionId = "";
-    // 「取关」后电脑上发起的轮次不推送；只在内存，重启后恢复推送，宁可多推不漏推。
-    let muted = false;
+    const muteFile = path.join(DIR, "desktop-muted");
+    let muted = fs.existsSync(muteFile);
     // 「关注」后电脑发起的审批也转手机；「取关」清除。只在内存。
-    let following = false;
+    let following = !muted;
     function loadCurrent() {
         try {
             currentSessionId = fs.readFileSync(CURRENT_FILE, "utf8").trim();
@@ -965,7 +965,6 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         currentKey = t?.key || null;
         let flushed = 0;
         if (t) {
-            muted = false;
             watchInflight(t);
             flushed = flushParkedUi(t);
         }
@@ -2157,6 +2156,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
     }
     /** 「关注」：给所有会话里在跑的任务挂上回传，并解除取关。 */
     function remoteAll() {
+        fs.rmSync(muteFile, {force:true});
         muted = false;
         following = true;
         host.follow?.(true);
@@ -2178,7 +2178,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         }
         const cur = currentTarget();
         if (!rows.length) {
-            return plainText({ head: "📌 关注", body: "目前没有运行中的任务。", foot: "发送 `最近会话` 选择" });
+            return plainText({ head: "📌 关注", body: "已开启所有会话的新回复推送。", foot: "发送 `取关` 暂停" });
         }
         const lines = rows.map((t) => {
             const r = pendingRun(t);
@@ -2197,6 +2197,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
     }
     /** 「取关」：电脑上发起的轮次（含在跑的）不再推送，手机发起的不受影响。 */
     function muteAll() {
+        fs.writeFileSync(muteFile, "muted", {mode:0o600});
         muted = true;
         following = false;
         host.follow?.(false);
@@ -3381,11 +3382,12 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             config: CFG, dir: DIR, log,
             onMessage: handleCommand, onCard: handleCardCallback,
             shouldCoalesceText,
-            onBind: (uid) => { saveOwner(DIR, uid); onConfigWritten(); },
+            onBind: (uid) => { saveOwner(DIR, uid); host.follow?.(following); onConfigWritten(); },
             onKickExhausted: (msg) => notifyDesktop("Codex Remote 已断开", msg),
         };
         transport = createTransport ? createTransport(opts) : new WeComTransport(opts);
         transport.replaySpool?.(() => takeSpool(DIR), { ttlMs: SPOOL_TTL_MS, launched: () => takeLaunched(DIR) });
+        if (CFG.ownerUserId) host.follow?.(following);
         transport.start();
         void syncSessions();
         every(() => {
@@ -3452,6 +3454,14 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         uiAsk,
         handleCommand,
         handleCardCallback,
+        async desktopResult(info, text) {
+            if (stopped || !following || !transport?.bound()) return false;
+            const t = ensureTarget(info);
+            const msg = plainText({head:"🏁 任务完成",subject:t.label(),body:text});
+            const sent = await trackedPush(msg);
+            if (sent) notePush(t);
+            return sent;
+        },
         get following() { return following; },
         get stopped() { return stopped; },
         get transport() { return transport; },

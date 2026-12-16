@@ -12,6 +12,10 @@ function Show-BridgeState {
         if ((Get-Item $state).LastWriteTime -lt (Get-Date).AddSeconds(-20)) { Write-Host 'Watcher offline. Run start.cmd.'; return }
         $value=(Get-Content $state -Raw).Trim()
         Write-Host $value
+        $noticePath=Join-Path $dir 'notifications.txt'
+        if ($value -eq 'Connected and paired' -and (Test-Path $noticePath)) {
+            Write-Host (Get-Content $noticePath -Raw)
+        }
         if ($value -eq 'Connected - pairing required' -and (Test-Path $bind)) {
             $b=Get-Content $bind -Raw | ConvertFrom-Json
             if ($b.expiresAt -gt [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()) {

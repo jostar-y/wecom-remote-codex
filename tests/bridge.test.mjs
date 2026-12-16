@@ -108,3 +108,74 @@ test('authentication status only exposes known categories and the error number',
   assert.equal(authStatus(Error('Authentication failed: sensitive detail (code: 40058)')),'WeCom authentication rejected. Error 40058')
   assert.equal(authStatus(Error('socket error')),'')
 })
+import {notifications} from '../wecom-remote/lib/notifications.mjs'
+const savedTurn=(id,completedAt,text)=>({id,completedAt,status:'completed',items:[
+  {type:'agentMessage',phase:'commentary',text:'progress'},
+  {type:'agentMessage',phase:'final_answer',text}
+]})
+test('automatic forwarding across pages and archived threads, with no old answers or duplicate phone turns',async()=>{
+  const now=Math.floor(Date.now()/1000)+1
+  const sent=[]
+  const monitor=notifications(async(method,p)=>{
+    if(method==='thread/list'){
+      assert.equal(p.currentAccountOnly,true)
+      const id=p.archived?'archive':p.cursor?'page2':'page1'
+      return {data:[{id,updatedAt:now}],nextCursor:id==='page1'?'more':null}
+    }
+    return {data:[savedTurn('latest',now,'answer'),savedTurn('phone',now,'phone answer'),
+      savedTurn('earlier',now-70,'old'),{status:'interrupted',completedAt:null,items:[]}]}
+  },async(t,msg)=>sent.push([t.id,msg]))
+  monitor.follow(true)
+  for(const id of ['page1','page2','archive'])monitor.handled(id,'phone')
+  await monitor.poll();await monitor.poll()
+  assert.deepEqual(sent,[['page1','answer'],['page2','answer'],['archive','answer']])
+})
+test('automatic after pairing, includes sessions previously opened by the bridge, respects mute',async t=>{
+  const {host,api,sent,bind,r,dir}=fixture(t)
+  assert.equal(host.noticesEnabled,false)
+  await bind()
+  assert.equal(host.noticesEnabled,true)
+  const id=await host.createSession()
+  const now=Math.floor(Date.now()/1000)+1
+  const original=api.call
+  const threads={...api,call:original}
+  // Use the production router and transport, with a simulated app-server history.
+  let next='a'
+  threads.call=async(method,p)=>{
+    if(method==='thread/list')return {data:p.archived?[]:[{id,cwd:dir,preview:'Sample',updatedAt:now}]}
+    if(method==='thread/turns/list')return {data:[savedTurn(next,now,'published-'+next)]}
+    return original(method,p)
+  }
+  const reader=adapter(threads,dir,()=>r)
+  await reader.createSession()
+  reader.follow(true)
+  await reader.poll();await reader.poll()
+  await sleep(40)
+  assert.equal(JSON.stringify(sent).split('published-a').length-1,1)
+  assert.ok(!JSON.stringify(sent).includes('progress'))
+  await r.handleCommand('取关')
+  assert.equal(host.noticesEnabled,false)
+  assert.ok(fs.existsSync(path.join(dir,'desktop-muted')))
+  next='b';await reader.poll()
+  assert.ok(!JSON.stringify(sent).includes('published-b'))
+  await r.handleCommand('关注')
+  assert.equal(host.noticesEnabled,true)
+  assert.ok(!fs.existsSync(path.join(dir,'desktop-muted')))
+})
+test('monitor retries unavailable turns and does not forward an in-progress turn',async()=>{
+  const now=Math.floor(Date.now()/1000)+1
+  let attempt=0
+  const sent=[]
+  const monitor=notifications(async(method,p)=>{
+    if(method==='thread/list')return {data:p.archived?[]:[{id:'one',updatedAt:now}]}
+    if(!attempt++)throw Error('try again')
+    if(attempt===2)return {data:[{id:'x',status:'interrupted',completedAt:null,items:[]}]}
+    return {data:[savedTurn('x',now,'ready')]}
+  },async(_,text)=>sent.push(text))
+  monitor.follow(true)
+  assert.equal((await monitor.poll()).failures,1)
+  await monitor.poll()
+  assert.equal(sent.length,0)
+  await monitor.poll()
+  assert.deepEqual(sent,['ready'])
+})

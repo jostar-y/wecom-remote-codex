@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "wecom-remote",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Control persistent Codex threads from WeCom on Windows, with session cards, approvals and automatic startup.",
   "extensions": {
     "com.openai": {

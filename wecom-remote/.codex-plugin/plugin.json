@@ -1,6 +1,6 @@
 {
   "name": "wecom-remote",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Control persistent Codex threads from WeCom on Windows, with session cards, approvals and automatic startup.",
   "skills": "./skills/",
   "interface": {

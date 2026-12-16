@@ -39,7 +39,7 @@ Send plain text to the current thread. Use a space before arguments. Select a ca
 | `compact` | Request Codex context compaction |
 | `art` | Retrieve eligible generated files |
 | `recap` | Show the most recent finished turn |
-| `remote / mute` | Enable or disable desktop result notifications |
+| `remote / mute` | Resume or mute automatic notifications across all projects. This setting survives restarts. |
 | `status / stop` | Inspect or interrupt bridge-managed work |
 | `restart / help` | Reconnect the bridge or show commands |
 
@@ -47,7 +47,7 @@ Send an image or a file first and add instructions within five minutes. WeCom at
 
 ## Working with Codex
 
-- The bridge starts a local Codex app server against your signed-in profile. Saved work appears through thread APIs. Resume an idle conversation only. Avoid using the same thread in both processes simultaneously. Live steering, stopping, approvals and question cards apply to bridge-managed turns. Other Desktop results are best-effort when following, polling the latest 30 threads every five seconds. History covers up to 1,000 non-archived sessions. Workspace names come from folders.
+- The bridge starts a local Codex app server against your signed-in profile. Saved work appears through thread APIs. Resume an idle conversation only. Avoid using the same thread in both processes simultaneously. Live steering, stopping, approvals and question cards apply to bridge-managed turns. Every five seconds, the listener checks all projects for updated threads, including archived threads. It automatically forwards new final answers to the paired user. It skips progress messages, internal subagent turns and replies completed before startup or pairing. History covers up to 1,000 non-archived sessions. Workspace names come from folders.
 - Both creation commands start background threads. They do not focus the UI. DSH presets are emulated with prompt instructions. Goals and compaction depend on Codex support. Current choices for permission and style reset on service restart.
 - Approval cards for command execution and file changes expire after five minutes and default to decline. No unrestricted permission option is offered. A read-only workspace is not a confidentiality boundary.
 - You may need a new Codex session to see the `wecom_remote_status` tool.
