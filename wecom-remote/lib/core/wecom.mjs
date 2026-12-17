@@ -664,7 +664,7 @@ export class WeComTransport {
         await this.send(`一次最多处理 ${MAX_ATTACHMENTS} 个附件，请减少附件后重试。`);
         return;
       }
-      const ack = {media: false};
+      const ack = {media: false, heartbeatId: id};
       // Quoted text is used only to route the reply to the quoted session, never forwarded to the agent.
       const quote = body.quote?.msgtype === 'text' ? String(body.quote.text?.content || '') : '';
       const reply = await this.onMessage(text, files, ack, {quote});

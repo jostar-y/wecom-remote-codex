@@ -2,7 +2,7 @@
 
 Use a private WeCom chat to select a saved Codex thread, send a task, follow progress, and receive the result on your phone. The plugin runs on Windows and uses a dedicated WeCom intelligent bot in long-connection mode.
 
-**Preview release 0.2.5** · Windows · Node.js 22.19+ · Codex Desktop and CLI
+**Preview release 0.2.7** · Windows · Node.js 22.19+ · Codex Desktop and CLI
 
 **Automatic notifications** — Once paired, the listener forwards new final replies from all top-level conversations across your account, including archived threads, to the paired WeCom user. Send `mute` to pause or `remote` to resume. This preference survives restarts.
 
@@ -30,7 +30,13 @@ Runtime dependencies are bundled. Enter your own Bot ID and Secret at the local 
 | `status` | Check the current task |
 | `recap` | Read the last completed exchange |
 
-See the [Windows setup guide](wecom-remote/README.md#one-time-setup) for local controls and the [full command guide](wecom-remote/README.md#phone-commands) for file transfers, goals, approvals, and model selection. The bridge runs a separate Codex app server. Live steering and approvals apply to bridge-managed turns. Resume idle Desktop threads only.
+See the [Windows setup guide](wecom-remote/README.md#one-time-setup) for local controls and the [full command guide](wecom-remote/README.md#phone-commands) for file transfers, goals, approvals, and model selection.
+
+## Switching between Desktop and WeCom
+
+Leave the conversation open in Desktop. When Desktop owns the thread, WeCom adds ordinary messages to the same thread using Codex's native queue. **Desktop permissions apply to queued messages**, even if workspace writes are disabled in the bridge. Handle approvals in Desktop. Send `queue status` to check how many messages are waiting. A queue receipt confirms submission, not completion.
+
+This requires a Codex app server with `thread/queue/add` support. For threads opened by WeCom, the bridge checks for idle workers about one second after the last turn. It releases them when there is no pending work or active goal. Use the normal Desktop launcher.
 
 ## Stop or uninstall
 

@@ -1,6 +1,8 @@
 // The WeCom transport owns authentication, message dedupe, attachments and durable delivery.
 // The host adapter turns Codex session events into the turn/activity/result entries below;
 // a phone message's requestId is the identity of its loop, so late results never settle another loop.
+import {inbox as heartbeat, target as hbTarget} from "../inbox.mjs";
+import {phoneRoutes} from "../phone-route.mjs";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -373,6 +375,7 @@ export class Run {
 export function createRemote({ host, dir, config, log: echo = () => { }, createTransport = null, onRestart = null, onConfigWritten = () => { } }) {
     const CFG = config;
     const DIR = dir;
+    const routes = host.enqueuePhone ? phoneRoutes(dir, CFG, host) : null;
     const LOG_FILE = path.join(DIR, "bridge.log");
     const CURRENT_FILE = path.join(DIR, ".current");
     const DEFAULT_PLACE_FILE = path.join(DIR, ".default-place");
@@ -542,6 +545,17 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         if (ack && queued)
             ack.media = true;
     }
+    function queueDesktop(body, media, ack) {
+        if (!hbTarget) return "备用心跳收件箱未启用，请直接发送普通消息。";
+        if (!ack?.heartbeatId || !CFG.ownerUserId || !CFG.botId)
+            return "此入口无法验证私聊消息，请直接发送 hb 加问题。";
+        try {
+            return heartbeat.receive({owner: CFG.ownerUserId, bot: CFG.botId, msg: ack.heartbeatId,
+                text: body.trim(), media: !!media?.length, muted: !following});
+        } catch {
+            return "心跳队列暂不可用，未转交其他会话。请在电脑上检查队列状态。";
+        }
+    }
     async function deliverWithMedia(t, raw, media, ack) {
         let text;
         try {
@@ -551,6 +565,19 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             if (e instanceof MediaFetchError)
                 return fmtNotDelivered(t, e.message);
             throw e;
+        }
+        if (routes) {
+            try {
+                const receipt = await routes.submit(t.sessionId, text, ack?.heartbeatId);
+                if (receipt) {
+                    markAck(ack, true);
+                    pushedKeys = [];
+                    t.lastActivity = Date.now();
+                    return receipt + (following ? "" : " 当前已静音，回复请在电脑查看。");
+                }
+            } catch (e) {
+                return fmtNotDelivered(t, e.message);
+            }
         }
         return deliverAndWait(t, text, ack);
     }
@@ -971,6 +998,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         const sid = t?.sessionId || "";
         if (sid === currentSessionId)
             return flushed;
+        if (currentSessionId) host.releaseIdle?.(currentSessionId);
         currentSessionId = sid;
         try {
             if (sid)
@@ -2981,6 +3009,11 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         lastPhoneAt = Date.now();
         if (stopped)
             return "遥控服务正在重启，这条消息未处理，请稍后重发。";
+        // Explicit hb always targets the opted-in thread, never the last active chat.
+        const hb = /^hb(?:\s+([\s\S]*))?$/i.exec(text.trim());
+        if (hb) return queueDesktop(hb[1] || "", media, ack);
+        if (routes && !media.length && /^(?:队列状态|queue status|分支状态|branch status)$/i.test(text.trim()))
+            return routes.describe(currentSessionId);
         const quoted = await quotedTarget(quote);
         const via = quoted?.target || null;
         if (via && via !== currentTarget()) {
@@ -2997,6 +3030,8 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
                 return answered;
         }
         if (!parsed) {
+            if (routes && currentSessionId && !currentTarget())
+                await syncSessions(0);
             const t = currentTarget();
             if (!t)
                 return holdForTarget(raw, media, ack);
@@ -3360,7 +3395,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         for (const s of sessions) {
             if (stopped)
                 return;
-            if ((s.agentAvailable || s.running) && !s.sub)
+            if ((s.sessionId === currentSessionId || s.agentAvailable || s.running) && !s.sub)
                 ensureTarget(s);
             else
                 targetBySid(s.sessionId)?.applyInfo(s);
@@ -3371,6 +3406,19 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             return;
         started = true;
         loadCurrent();
+        // Restore the source of a previously auto-selected phone fork on upgrade.
+        if (routes && currentSessionId) {
+            try {
+                const source = routes.source(currentSessionId);
+                if (source !== currentSessionId) {
+                    fs.writeFileSync(CURRENT_FILE, source + "\n", { mode: 0o600 });
+                    currentSessionId = source;
+                }
+            } catch {
+                currentSessionId = "";
+                log("旧分支映射读取失败，请重新选择会话");
+            }
+        }
         loadPhoneSessions();
         function shouldCoalesceText(text) {
             const p = parseCmd(text);
@@ -3382,7 +3430,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             config: CFG, dir: DIR, log,
             onMessage: handleCommand, onCard: handleCardCallback,
             shouldCoalesceText,
-            onBind: (uid) => { saveOwner(DIR, uid); host.follow?.(following); onConfigWritten(); },
+            onBind: (uid) => { saveOwner(DIR, uid); CFG.ownerUserId = uid; host.follow?.(following); onConfigWritten(); },
             onKickExhausted: (msg) => notifyDesktop("Codex Remote 已断开", msg),
         };
         transport = createTransport ? createTransport(opts) : new WeComTransport(opts);

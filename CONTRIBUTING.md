@@ -1,5 +1,7 @@
 # Contributing
 
+Run `npm run test:handoff` on Windows with a Codex CLI that supports native thread queues. Set `TEST_CODEX_EXE` to the executable path if it is outside PATH. The test uses separate app servers, a temporary Codex home and a loopback model to check Desktop queue delivery, duplicate suppression and idle worker release.
+
 Use Windows and Node.js 22.19 or later. From the repository root, run
 
 ```powershell

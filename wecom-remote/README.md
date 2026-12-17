@@ -21,6 +21,8 @@ You need Codex Desktop for Windows, an authenticated Codex CLI, Node.js 22.19+, 
 
 ## Phone commands
 
+Send `queue status` to count pending messages on the selected Desktop thread. An empty queue can mean work has already started. If delivery is uncertain, check the thread before resending.
+
 Send plain text to the current thread. Use a space before arguments. Select a card option or send `select 1`. Quote a previous result to route a message back to that thread. A normal message during work queues another turn. Use `steer message` to add instructions to the current turn.
 
 | Command | Effect |
@@ -47,10 +49,14 @@ Send an image or a file first and add instructions within five minutes. WeCom at
 
 ## Working with Codex
 
-- The bridge starts a local Codex app server against your signed-in profile. Saved work appears through thread APIs. Resume an idle conversation only. Avoid using the same thread in both processes simultaneously. Live steering, stopping, approvals and question cards apply to bridge-managed turns. Every five seconds, the listener checks all projects for updated threads, including archived threads. It automatically forwards new final answers to the paired user. It skips progress messages, internal subagent turns and replies completed before startup or pairing. History covers up to 1,000 non-archived sessions. Workspace names come from folders.
+- The bridge starts a local Codex app server against your signed-in profile. Saved work appears through thread APIs. While Desktop owns a conversation, ordinary messages enter its native queue and use its permissions. Approve those actions in Desktop. Live steering, stopping, approvals and question cards apply to bridge-managed turns. Every five seconds, the listener checks all projects for updated threads, including archived threads. It automatically forwards new final answers to the paired user. It skips progress messages, internal subagent turns and replies completed before startup or pairing. History covers up to 1,000 non-archived sessions. Workspace names come from folders.
 - Both creation commands start background threads. They do not focus the UI. DSH presets are emulated with prompt instructions. Goals and compaction depend on Codex support. Current choices for permission and style reset on service restart.
 - Approval cards for command execution and file changes expire after five minutes and default to decline. No unrestricted permission option is offered. A read-only workspace is not a confidentiality boundary.
 - You may need a new Codex session to see the `wecom_remote_status` tool.
+
+## Optional heartbeat inbox
+
+Ordinary messages use the selected conversation without a heartbeat. To opt into the separate `hb` inbox, set `WECOM_HEARTBEAT_THREAD_ID` to the same thread UUID for the listener and its MCP process, then restart them. This does not create a scheduled task.
 
 ## Local data
 

@@ -10,6 +10,22 @@ import {defaults,createBindCode,readUserConfig} from '../wecom-remote/lib/core/c
 import {WeComTransport} from '../wecom-remote/lib/core/wecom.mjs'
 import {adapter,events} from '../wecom-remote/lib/host.mjs'
 import {lastTurn} from '../wecom-remote/lib/core/recap.mjs'
+import {phoneRoutes} from '../wecom-remote/lib/phone-route.mjs'
+
+test('a Desktop queue timeout never retries the same phone message, even after restart',async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wecom-receipt-'))
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}))
+  const config={botId:'bot',ownerUserId:'owner'}
+  let submissions=0
+  const host={
+    async phoneLocal(){return false},
+    async enqueuePhone(){submissions++;throw Error('timeout')}
+  }
+  const submit=()=>phoneRoutes(dir,config,host).submit('desktop','hello','msg-1')
+  assert.match(await submit(),/未确认/)
+  assert.match(await submit(),/重复消息/)
+  assert.equal(submissions,1)
+})
 
 function fixture(t){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wecom-local-test-'))
@@ -17,11 +33,14 @@ function fixture(t){
   let r,n=0
   const sent=[],calls=[]
   const thread={id:'test',cwd:dir,preview:'',updatedAt:Date.now()/1000,status:{type:'idle'},turns:[]}
-  const api={async call(method,p){
+  const api={
+    async spawnWorker(){return {call:this.call.bind(this),async end(){},close(){}}},
+    async call(method,p){
     calls.push([method,p])
     if(method==='thread/list')return {data:[thread]}
     if(method==='thread/start'||method==='thread/read'||method==='thread/resume')return {thread,model:'m'}
     if(method==='thread/goal/get')return {goal:null}
+    if(method==='thread/queue/list')return {data:[]}
     if(method==='model/list')return {data:[{model:'m',isDefault:true,supportedReasoningEfforts:[{reasoningEffort:'high'}]}]}
     if(method==='turn/start')return {turn:{id:'turn-'+ ++n}}
     return {}

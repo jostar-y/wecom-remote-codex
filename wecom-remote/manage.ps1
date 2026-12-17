@@ -84,6 +84,7 @@ if (!$cli) {
 & $cli.Source login status
 if ($LASTEXITCODE) { & $cli.Source login }
 if ($LASTEXITCODE) { throw 'Codex sign-in required' }
+Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 $defaultBot=''
 $root=Join-Path $env:USERPROFILE 'Documents\Codex'
 if (!(Test-Path $root)) { $root=Join-Path $env:USERPROFILE 'Documents' }

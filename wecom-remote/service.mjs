@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import {inbox,file as inboxFile} from './lib/inbox.mjs'
 import path from 'node:path'
 import {createInterface} from 'node:readline'
 import {server} from './lib/rpc.mjs'
@@ -41,7 +42,21 @@ async function main(secret){
     fault=''
     if(!config.ownerUserId&&!readBind(dir))createBindCode(dir)
   })
-  let count=0
+  let count=0,flushing=false,lastVersion=''
+  // Reuse the bridge's existing local health tick; never invoke a model while idle.
+  async function drainAnswers(){
+    if(flushing||stopping||!host.noticesEnabled||!config.ownerUserId)return
+    flushing=true
+    try{
+      const stat=fs.statSync(inboxFile,{throwIfNoEntry:false})
+      if(!stat)return
+      const version=stat.mtimeMs+':'+stat.size
+      if(version===lastVersion)return
+      const sent=await inbox.flush(config.ownerUserId,config.botId,text=>remote.transport.send(text))
+      lastVersion=sent?'':version
+    }catch{lastVersion=''}
+    finally{flushing=false}
+  }
   const health=(value)=>fs.writeFileSync(file('notifications.txt'),value,'ascii')
   async function scan(){
     try{
@@ -52,6 +67,7 @@ async function main(secret){
   tick=setInterval(()=>{
     const {connected,bound}=remote.transport.status()
     state(connected?(bound?'Connected and paired':'Connected - pairing required'):fault||'Connecting to WeCom')
+    if(connected&&bound)void drainAnswers()
     if(!bound||!host.noticesEnabled)health(bound?'Muted':'Waiting for pairing')
     else if(count++%5===0)void scan()
   },1000)

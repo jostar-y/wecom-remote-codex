@@ -3,6 +3,8 @@ import {createInterface} from 'node:readline'
 
 export async function server(exe, cwd, onExit=()=>{}) {
   const child=spawn(exe,['app-server','--listen','stdio://'],{cwd,windowsHide:true,stdio:['pipe','pipe','ignore']})
+  const workers=new Set()
+  const exited=new Promise(resolve=>child.once('exit',resolve))
   const waiting=new Map()
   let n=0, closed=false
   function finish(){
@@ -16,7 +18,21 @@ export async function server(exe, cwd, onExit=()=>{}) {
   const api={
     event(){},
     request:async()=>{throw Error('unsupported')},
-    close(){child.stdin.end();child.kill()},
+    async spawnWorker(onExit){
+      let worker
+      worker=await server(exe,cwd,()=>{workers.delete(worker);onExit()})
+      workers.add(worker)
+      return worker
+    },
+    async end(){
+      if(closed)return
+      const timer=setTimeout(()=>child.kill(),3000)
+      try{child.stdin.end();await exited}finally{clearTimeout(timer)}
+    },
+    close(){
+      for(const worker of workers)worker.close()
+      if(!closed){child.stdin.end();child.kill()}
+    },
     call(method,params={}){
       return new Promise((resolve,reject)=>{
         if(closed)return reject(Error('Codex unavailable'))
@@ -46,7 +62,7 @@ export async function server(exe, cwd, onExit=()=>{}) {
   })
   function methodName(e){return 'RPC '+Number(e.code)+' '+String(e.message||'').split('\n')[0].slice(0,100)}
   try{
-    await api.call('initialize',{clientInfo:{name:'wecom_remote',title:'WeCom Remote',version:'0.2.5'},capabilities:{experimentalApi:true}})
+    await api.call('initialize',{clientInfo:{name:'wecom_remote',title:'WeCom Remote',version:'0.2.7'},capabilities:{experimentalApi:true}})
     write({method:'initialized'})
     return api
   }catch(e){api.close();throw e}

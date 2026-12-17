@@ -25,8 +25,76 @@ export function events(turns){
 }
 
 export function adapter(api,root,remote,{allowWrite=false}={}){
-  const call=api.call.bind(api), sessions=new Map(), opened=new Set(), loading=new Map()
+  const sessions=new Map(), opened=new Set(), loading=new Map()
   const pending=new Map(), running=new Map(), queues=new Map(), prefs=new Map(), usage=new Map()
+  // Keep the long-lived connection for reads and the Desktop queue only.
+  const workers=new Map(), closing=new Map()
+  const busy=id=>running.has(id)||pending.has(id)||loading.has(id)||queues.get(id)?.length
+  function schedule(id,ms=1000){
+    const w=workers.get(id)
+    if(!w)return
+    clearTimeout(w.timer)
+    const epoch=++w.epoch
+    w.timer=setTimeout(async()=>{
+      const current=()=>workers.get(id)===w&&epoch===w.epoch
+      if(!current()||busy(id))return
+      try{
+        const {thread}=await w.api.call('thread/read',{threadId:id})
+        const {data}=await w.api.call('thread/queue/list',{threadId:id})
+        const {goal}=await w.api.call('thread/goal/get',{threadId:id})
+        if(!current()||busy(id))return
+        if(!thread.status||thread.status.type==='active'||data.length||goal?.status==='active'){
+          schedule(id,3000)
+          return
+        }
+        workers.delete(id)
+        opened.delete(id)
+        queues.delete(id)
+        const done=w.api.end().finally(()=>closing.delete(id))
+        closing.set(id,done)
+      }catch{
+        // Never terminate a worker if the server cannot confirm that it is idle.
+        if(current())schedule(id,3000)
+      }
+    },ms)
+    w.timer.unref()
+  }
+  async function open(method,params){
+    if(!api.spawnWorker)throw Error("当前连接不支持临时会话，请更新企微插件")
+    let id
+    const w={epoch:0}
+    w.api=await api.spawnWorker(()=>{
+      if(!id||workers.get(id)!==w)return
+      clearTimeout(w.timer)
+      workers.delete(id)
+      opened.delete(id)
+      const active=running.delete(id)
+      const rest=queues.get(id)||[]
+      queues.delete(id)
+      const r=remote()
+      if(!r||r.stopped)return
+      const error={kind:'error',error:'临时 Codex 进程已断开，请核对会话后再试'}
+      if(active){r.turnEnd(id,error);r.sessionStatus(id,false)}
+      for(const m of rest){r.turnBegin(id,m);r.turnEnd(id,error)}
+    })
+    w.api.event=(method,p)=>api.event(method,p)
+    w.api.request=(method,p)=>api.request(method,p)
+    try{
+      const a=await w.api.call(method,params)
+      id=a.thread.id
+      workers.set(id,w)
+      schedule(id,method==='thread/start'?60000:5000)
+      return a
+    }catch(e){w.api.close();throw e}
+  }
+  function call(method,params={}){
+    if(method==='thread/start'||method==='thread/resume')return open(method,params)
+    const w=workers.get(params.threadId)
+    if(!w)return api.call(method,params)
+    return w.api.call(method,params)
+  }
+
+
   const choices=id=>{if(!prefs.has(id))prefs.set(id,{permission:'read-only',style:'standard'});return prefs.get(id)}
   const info=t=>({sessionId:t.id,cwd:t.cwd,updatedAt:t.updatedAt*1000,agentAvailable:opened.has(t.id),
     running:running.has(t.id)||t.status?.type==='active',blank:!t.preview&&!t.turns?.length,
@@ -36,10 +104,11 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
     return remember((await call('thread/read',{threadId,includeTurns})).thread)
   }
   async function load(threadId){
-    if(opened.has(threadId))return
+    if(closing.has(threadId))await closing.get(threadId)
+    if(opened.has(threadId)){schedule(threadId,5000);return}
     if(!loading.has(threadId))loading.set(threadId,(async()=>{
       const t=await read(threadId,true)
-      if(t.status?.type==='active'||t.turns?.at(-1)?.status==='inProgress')throw Error('请先在原窗口结束当前任务')
+      if(t.status?.type==='active'||t.turns?.at(-1)?.status==='inProgress')throw Object.assign(Error('请先在原窗口结束当前任务'),{code:'THREAD_BUSY'})
       const a=await call('thread/resume',{threadId,sandbox:choices(threadId).permission,approvalPolicy:'on-request'})
       remember(a.thread);opened.add(threadId)
     })().finally(()=>loading.delete(threadId)))
@@ -54,6 +123,7 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
   }
   function drain(id){
     const next=queues.get(id)?.shift()
+    if(!next)schedule(id)
     if(next)void start(id,next).catch(()=>{remote().turnBegin(id,{rpcId:next.rpcId,text:next.text});remote().turnEnd(id,{kind:'error',error:'Codex 无法启动排队任务'});drain(id)})
   }
   async function start(id,m){
@@ -67,7 +137,7 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
       const {turn}=await call('turn/start',{threadId:id,input:[{type:'text',text,text_elements:[]}],
         sandboxPolicy,approvalPolicy:'on-request',model:p.model,effort:p.reasoningEffort})
       if(pending.get(id)===m)begin(id,turn)
-    }catch(e){pending.delete(id);throw e}
+    }catch(e){pending.delete(id);schedule(id);throw e}
   }
   api.event=(method,p)=>{
     const id=p.threadId, r=remote()
@@ -117,13 +187,27 @@ export function adapter(api,root,remote,{allowWrite=false}={}){
 
   const monitor=notifications(call,(t,text)=>remote().desktopResult(info(t),text))
   const host={
+    releaseIdle(id){schedule(id,0)},
+    async phoneLocal(id){
+      try{
+        await load(id)
+        return true
+      }catch(e){
+        if(e.message==='Codex RPC -32600 thread '+id+' already has an active writer'||e.code==='THREAD_BUSY')return false
+        throw e
+      }
+    },
+    enqueuePhone(threadId,text,clientUserMessageId){
+      return call('thread/queue/add',{threadId,clientUserMessageId,input:[{type:'text',text,text_elements:[]}]})
+    },
+    phoneQueue(threadId){return call('thread/queue/list',{threadId})},
     follow:monitor.follow,
     poll:monitor.poll,
     get noticesEnabled(){return monitor.enabled},
     async listSessions(){
       let cursor,rows=[]
       do{
-        const data=await call('thread/list',{limit:100,archived:false,sortKey:'updated_at',sourceKinds:['cli','vscode','appServer','exec'],cursor})
+        const data=await call('thread/list',{currentAccountOnly:true,limit:100,archived:false,sortKey:'updated_at',sourceKinds:['cli','vscode','appServer','exec'],cursor})
         rows.push(...data.data);cursor=data.nextCursor
       }while(cursor&&rows.length<1000)
       const found=new Set(rows.map(t=>t.id))
