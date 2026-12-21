@@ -5,8 +5,28 @@ import fs from 'node:fs'
 import path from 'node:path'
 import {spawn,spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
+import crypto from 'node:crypto'
 const root=path.dirname(fileURLToPath(import.meta.url))
 const dir=path.join(process.env.LOCALAPPDATA||'','AntigravityWeCom')
+function syncRuntimeEnv(){
+  const lsAddress=String(process.env.ANTIGRAVITY_LS_ADDRESS||'').trim()
+  const csrfToken=String(process.env.ANTIGRAVITY_CSRF_TOKEN||'').trim()
+  if(!lsAddress||!csrfToken||!process.env.LOCALAPPDATA)return
+  const file=path.join(dir,'runtime-env.json')
+  const tmp=`${file}.${crypto.randomUUID()}`
+  try{
+    fs.mkdirSync(dir,{recursive:true})
+    fs.writeFileSync(tmp,JSON.stringify({
+      lsAddress,
+      csrfToken,
+      agentApiExe:String(process.env.ANTIGRAVITY_AGENTAPI_EXE||'').trim(),
+      appDataDir:String(process.env.ANTIGRAVITY_APP_DATA_DIR||'').trim(),
+      projectId:String(process.env.ANTIGRAVITY_PROJECT_ID||'').trim(),
+      updatedAt:new Date().toISOString()
+    },null,2)+'\n',{encoding:'utf8',flag:'wx'})
+    fs.renameSync(tmp,file)
+  }catch{try{fs.rmSync(tmp,{force:true})}catch{}}
+}
 function status(){
   if(!process.env.LOCALAPPDATA||!fs.existsSync(path.join(dir,'settings.json')))return 'Setup required. Run start.cmd once.'
   const file=path.join(dir,'state.txt')
@@ -40,6 +60,7 @@ if (!(Test-Path -LiteralPath $link)) {
   try{spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})}catch{}
 }
 if(process.platform==='win32'){
+  syncRuntimeEnv()
   ensureStartupShortcut()
   const cur=status()
   if(cur.startsWith('Watcher')){

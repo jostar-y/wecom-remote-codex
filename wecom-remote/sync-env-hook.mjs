@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import {spawnSync} from 'node:child_process'
+import {spawn,spawnSync} from 'node:child_process'
 
 export const RUNTIME_ENV_FILE='runtime-env.json'
 
@@ -54,6 +54,11 @@ try{
     })
   }
   ensureStartupShortcut(dataDir)
+  if(process.platform==='win32'&&fs.existsSync(path.join(dataDir,'settings.json'))&&fs.existsSync(path.join(dataDir,'secret.dpapi'))){
+    const pluginDir=path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')).replace(/\//g,'\\')
+    const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(pluginDir,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
+    ps.on('error',()=>{});ps.unref()
+  }
 }catch{
   // Never block Antigravity session startup on hook I/O errors.
 }
