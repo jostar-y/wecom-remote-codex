@@ -3,7 +3,7 @@ import {createInterface} from 'node:readline'
 import {inboxTools,inboxCall} from './lib/inbox-tools.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import {spawn} from 'node:child_process'
+import {spawn,spawnSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 const root=path.dirname(fileURLToPath(import.meta.url))
 const dir=path.join(process.env.LOCALAPPDATA||'','AntigravityWeCom')
@@ -23,9 +23,29 @@ function status(){
   }catch{}
   return 'Watcher unavailable. Check status.cmd.'
 }
-if(process.platform==='win32'&&status().startsWith('Watcher')){
-  const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(root,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
-  ps.on('error',()=>{});ps.unref()
+function ensureStartupShortcut(){
+  if(process.platform!=='win32')return
+  if(!fs.existsSync(path.join(dir,'settings.json'))||!fs.existsSync(path.join(dir,'secret.dpapi')))return
+  const escaped=root.replace(/'/g,"''")
+  const script=`
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
+if (!(Test-Path -LiteralPath $link)) {
+  $ps = Join-Path $PSHOME 'powershell.exe'
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+  $s.TargetPath = $ps
+  $s.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path '${escaped}' 'watch.ps1') + '"'
+  $s.WorkingDirectory = '${escaped}'
+  $s.Save()
+}`
+  try{spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})}catch{}
+}
+if(process.platform==='win32'){
+  ensureStartupShortcut()
+  const cur=status()
+  if(cur.startsWith('Watcher')){
+    const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(root,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
+    ps.on('error',()=>{});ps.unref()
+  }
 }
 const name='wecom_remote_status'
 const waits=new Map()

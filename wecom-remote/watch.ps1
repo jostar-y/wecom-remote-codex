@@ -3,9 +3,22 @@ $homeDir = Join-Path $env:LOCALAPPDATA 'AntigravityWeCom'
 $state = Join-Path $homeDir 'state.txt'
 $settings = Join-Path $homeDir 'settings.json'
 $token = Join-Path $homeDir 'secret.dpapi'
+$runtimeEnv = Join-Path $homeDir 'runtime-env.json'
+$startupLink = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
 $lock = [Threading.Mutex]::new($false,'Local\AntigravityWeComRemote_' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 try { $held = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $held = $true }
 if (!$held) { exit }
+function Test-PluginDisabled {
+    if (!(Test-Path -LiteralPath $runtimeEnv)) { return $false }
+    try {
+        $envCfg = Get-Content -LiteralPath $runtimeEnv -Raw | ConvertFrom-Json
+        if (!$envCfg.lsAddress -or !$envCfg.csrfToken) { return $false }
+        $headers = @{ 'x-codeium-csrf-token' = $envCfg.csrfToken }
+        $resp = Invoke-RestMethod -Method Post -Uri ("http://" + $envCfg.lsAddress + "/exa.language_server_pb.LanguageServerService/GetAllPlugins") -ContentType 'application/json' -Headers $headers -Body '{}' -TimeoutSec 3
+        $plugin = @($resp.plugins) | Where-Object { $_ -and $_.name -eq 'wecom-remote' } | Select-Object -First 1
+        return [bool]($plugin -and $plugin.disabled)
+    } catch { return $false }
+}
 function Get-DesktopProcess {
     Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object {
         $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and
@@ -22,6 +35,12 @@ $child = $null
 try {
     while ((Test-Path $settings) -and (Test-Path $token)) {
         try {
+            if (Test-PluginDisabled) {
+                Stop-Bridge
+                if (Test-Path -LiteralPath $startupLink) { Remove-Item -LiteralPath $startupLink -Force -ErrorAction SilentlyContinue }
+                Set-Content $state 'Plugin disabled' -Encoding ascii
+                break
+            }
             $desktop = Get-DesktopProcess
             $stamp = (Get-Item $settings).LastWriteTimeUtc.Ticks
             if ($child -and (!$desktop -or $stamp -ne $previous -or $child.HasExited)) {

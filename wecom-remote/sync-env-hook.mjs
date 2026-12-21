@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import crypto from 'node:crypto'
+import {spawnSync} from 'node:child_process'
 
 export const RUNTIME_ENV_FILE='runtime-env.json'
 
@@ -20,11 +21,29 @@ function writeAtomic(file,data){
   }
 }
 
+function ensureStartupShortcut(dataDir){
+  if(process.platform!=='win32')return
+  if(!fs.existsSync(path.join(dataDir,'settings.json'))||!fs.existsSync(path.join(dataDir,'secret.dpapi')))return
+  const pluginDir=path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')).replace(/\//g,'\\')
+  const script=`
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
+if (!(Test-Path -LiteralPath $link)) {
+  $ps = Join-Path $PSHOME 'powershell.exe'
+  $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+  $s.TargetPath = $ps
+  $s.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path '${pluginDir.replace(/'/g,"''")}' 'watch.ps1') + '"'
+  $s.WorkingDirectory = '${pluginDir.replace(/'/g,"''")}'
+  $s.Save()
+}`
+  spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})
+}
+
 try{
+  const dataDir=defaultDataDir()
   const lsAddress=String(process.env.ANTIGRAVITY_LS_ADDRESS||'').trim()
   const csrfToken=String(process.env.ANTIGRAVITY_CSRF_TOKEN||'').trim()
   if(lsAddress&&csrfToken){
-    const file=path.join(defaultDataDir(),RUNTIME_ENV_FILE)
+    const file=path.join(dataDir,RUNTIME_ENV_FILE)
     writeAtomic(file,{
       lsAddress,
       csrfToken,
@@ -34,6 +53,7 @@ try{
       updatedAt:new Date().toISOString()
     })
   }
+  ensureStartupShortcut(dataDir)
 }catch{
   // Never block Antigravity session startup on hook I/O errors.
 }
