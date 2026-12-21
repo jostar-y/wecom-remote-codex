@@ -131,17 +131,17 @@ const writeJson = (file, value) => {
 /** Exactly one remote owns the bot. Only the configured owner's direct chat is accepted.
  * Durable outgoing queue is at-least-once: a lost server ACK may cause a duplicate.
  */
-export const WELCOME = 'Codex Remote 已连接，发送 `帮助` 查看命令。';
-export const RESTART_NOTICE = 'Codex Remote 已重启，企微已连接，发送 `帮助` 查看命令。';
-export const LAUNCHED_NOTICE = 'Codex Desktop 已拉起，企微已连接，可以重新操作了。';
-export const BIND_DONE = '绑定成功，Codex Remote 已连接，发送 `帮助` 查看命令。';
+export const WELCOME = 'Antigravity Remote 已连接，发送 `帮助` 查看命令。';
+export const RESTART_NOTICE = 'Antigravity Remote 已重启，企微已连接，发送 `帮助` 查看命令。';
+export const LAUNCHED_NOTICE = 'Antigravity Desktop 已拉起，企微已连接，可以重新操作了。';
+export const BIND_DONE = '绑定成功，Antigravity Remote 已连接，发送 `帮助` 查看命令。';
 /**
  * 绑定成功卡片（text_notice）。真机实测约束：main_title 必填；card_action 必须是有效跳转（type 0 或缺省会被拒收）。
- * 不用 source，避免与 main_title 重复显示「Codex Remote」。jump_list type 3 = 点击代用户发送 question。
+ * 不用 source，避免与 main_title 重复显示「Antigravity Remote」。jump_list type 3 = 点击代用户发送 question。
  */
 export const BIND_CARD = {
   card_type: 'text_notice',
-  main_title: {title: 'Codex Remote'},
+  main_title: {title: 'Antigravity Remote'},
   emphasis_content: {title: '绑定成功', desc: '仅接收你的消息'},
   jump_list: [
     {type: 3, title: '最近会话', question: '最近会话'},

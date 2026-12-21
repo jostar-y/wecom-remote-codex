@@ -1,47 +1,80 @@
-# WeCom Remote for Codex
+# WeCom Remote for Antigravity
 
-Use a private WeCom chat to select a saved Codex thread, send a task, follow progress, and receive the result on your phone. The plugin runs on Windows and uses a dedicated WeCom intelligent bot in long-connection mode.
+Use a private WeCom chat to select a saved Antigravity conversation, send a task, follow progress, and receive the result on your phone. This branch adapts the original Codex WeCom bridge to Antigravity's documented `ConversationService` HTTP+JSON API, `agentapi` CLI, and local `transcript.jsonl` logs.
 
-**Preview release 0.2.7** · Windows · Node.js 22.19+ · Codex Desktop and CLI
+**Branch `antigravity`** · Windows · Node.js 22.19+ · Antigravity Desktop
 
-**Automatic notifications** — Once paired, the listener forwards new final replies from all top-level conversations across your account, including archived threads, to the paired WeCom user. Send `mute` to pause or `remote` to resume. This preference survives restarts.
+**Automatic notifications** — Once paired, the listener forwards new final replies from top-level conversations (including archived conversations) to the paired WeCom user. Send `mute` to pause or `remote` to resume.
 
-## Install
+## How it connects
 
-Clone or extract the full repository into a permanent folder. With Codex Desktop open and the CLI signed in, run these commands in PowerShell from the repository root.
+The bridge resolves Antigravity runtime settings from `%LOCALAPPDATA%\AntigravityWeCom\settings.json` or environment variables:
+
+| Setting / Env | Purpose |
+|---|---|
+| `ANTIGRAVITY_LS_ADDRESS` | Local language server address (`host:port`) for `ConversationService` |
+| `ANTIGRAVITY_CSRF_TOKEN` | CSRF token sent via `x-antigravity-csrf-token` |
+| `ANTIGRAVITY_AGENTAPI_EXE` | Path to `language_server.exe` (used for `agentapi send-message --as-user`) |
+| `ANTIGRAVITY_APP_DATA_DIR` | Antigravity app data dir (defaults to `~/.gemini/antigravity`) |
+| `ANTIGRAVITY_PROJECT_ID` | Optional default project ID for new conversations |
+
+Runtime data, pairing state, and attachments are stored under `%LOCALAPPDATA%\AntigravityWeCom`. Keep that folder private.
+
+## Install & start
+
+Run from the repository root while Antigravity is open (or inside an Antigravity terminal where the env vars above are populated):
 
 ```powershell
-codex plugin marketplace add .
-codex plugin add wecom-remote@wecom-local
 .\wecom-remote\start.cmd
 ```
 
-Runtime dependencies are bundled. Enter your own Bot ID and Secret at the local prompts. Send the six-digit code to the bot in a **private chat** within ten minutes. The code appears after WeCom accepts the connection. After setup, a Windows Startup shortcut runs a watcher that starts the listener with Codex Desktop.
+Enter your WeCom long-connection Bot ID and Secret at the local prompts, then send the six-digit pairing code to the bot in a private chat within ten minutes.
 
-**Access scope** — The paired account can list saved conversations across projects and receive files. Your default folder is a starting location. Leave workspace writes disabled unless you intend to allow them. The active credential is encrypted with Windows DPAPI. Pairing data, attachments and pending replies are stored under `%LOCALAPPDATA%\CodexWeCom`. Keep that folder private.
+## Architecture
+
+- `wecom-remote/lib/antigravity-client.mjs` — `ConversationService` Connect HTTP+JSON client (`ListConversations`, `GetConversation`, `CreateConversation`, `UpdateConversation`, `DeleteConversation`) and `agentapi` CLI wrapper (`send-message --as-user`).
+- `wecom-remote/lib/antigravity-transcript.mjs` — Parses local `brain/<id>/.system_generated/logs/transcript.jsonl` into turns, tool calls, usage, and `recap.mjs`-compatible events.
+- `wecom-remote/lib/antigravity-host.mjs` — WeCom Remote `host` adapter bridging session listing, creation, message sending, turn watching, queuing, model selection (`flash`, `flash_lite`, `pro`), unarchiving, and recaps.
+- `wecom-remote/lib/antigravity-notifications.mjs` — Polls active and archived conversations and forwards newly completed assistant replies without duplicating phone-initiated turns.
+- `wecom-remote/lib/core/*` — Shared WeCom transport, pairing, cards, and command router reused from the Codex bridge.
 
 ## Try it in WeCom
 
 | Send | Result |
 |---|---|
 | `help` | View the command menu |
-| `ls` | Select a saved thread |
-| `n` | Start a new thread |
+| `ls` | Select a saved conversation |
+| `n` | Start a new conversation |
 | `status` | Check the current task |
 | `recap` | Read the last completed exchange |
+| `model` | Switch between `flash`, `flash_lite`, and `pro` |
+| `mute` / `remote` | Pause or resume automatic notifications |
 
-See the [Windows setup guide](wecom-remote/README.md#one-time-setup) for local controls and the [full command guide](wecom-remote/README.md#phone-commands) for file transfers, goals, approvals, and model selection.
+> **Limitations:** `ConversationService` does not expose a native hard-cancel RPC or context compaction (`/compact`). However, sending `stop` from WeCom immediately clears queued messages, stops the bridge watcher, and writes a cancel marker (`%LOCALAPPDATA%\AntigravityWeCom\cancel-requests.json`, auto-cleared on the next prompt). To block ongoing tool calls immediately when `stop` is sent, add the included `PreToolUse` hook to `~/.gemini/config/hooks.json`:
+>
+> ```json
+> {
+>   "wecom-cancel-guard": {
+>     "PreToolUse": [
+>       {
+>         "matcher": "*",
+>         "hooks": [
+>           {
+>             "type": "command",
+>             "command": "node <repo>/wecom-remote/cancel-hook.mjs",
+>             "timeout": 5
+>           }
+>         ]
+>       }
+>     ]
+>   }
+> }
+> ```
 
-## Switching between Desktop and WeCom
+## Development & tests
 
-Leave the conversation open in Desktop. When Desktop owns the thread, WeCom adds ordinary messages to the same thread using Codex's native queue. **Desktop permissions apply to queued messages**, even if workspace writes are disabled in the bridge. Handle approvals in Desktop. Send `queue status` to check how many messages are waiting. A queue receipt confirms submission, not completion.
+```powershell
+npm test
+```
 
-This requires a Codex app server with `thread/queue/add` support. For threads opened by WeCom, the bridge checks for idle workers about one second after the last turn. It releases them when there is no pending work or active goal. Use the normal Desktop launcher.
-
-## Stop or uninstall
-
-Run `wecom-remote\disable.cmd` before removing the plugin. It unregisters automatic startup and removes the active encrypted secret. It retains local history and archives. Then run `codex plugin remove wecom-remote@wecom-local`.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for build instructions, offline tests and bug reports.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for build details.

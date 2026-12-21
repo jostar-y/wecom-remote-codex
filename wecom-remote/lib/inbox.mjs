@@ -5,7 +5,7 @@ import {join} from 'node:path'
 import {homedir} from 'node:os'
 const configured=process.env.WECOM_HEARTBEAT_THREAD_ID||''
 export const target=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(configured)?configured.toLowerCase():null
-const root=join(process.env.LOCALAPPDATA||join(homedir(),'AppData','Local'),'CodexWeCom')
+const root=process.env.WECOM_DATA_DIR||join(process.env.LOCALAPPDATA||join(homedir(),'AppData','Local'),'AntigravityWeCom')
 export const file=join(root,'wecom-heartbeat-'+(target||'disabled')+'.sqlite')
 export const idle='WECOM_HB_IDLE'
 const digest=s=>createHash('sha256').update(s).digest('hex')
@@ -34,7 +34,7 @@ export function queue(path=file, clock=Date.now){
   const get=(db,k)=>db.prepare('SELECT v FROM state WHERE k=?').get(k)?.v
   const set=(db,k,v)=>db.prepare('INSERT OR REPLACE INTO state VALUES (?,?)').run(k,String(v))
   const counts=db=>Object.fromEntries(db.prepare('SELECT status,COUNT(*) AS n FROM tasks GROUP BY status').all().map(r=>[r.status,r.n]))
-  const check=()=>{if(path===file&&process.env.CODEX_THREAD_ID!==target)throw Error('Wrong thread')}
+  const check=()=>{const id=process.env.ANTIGRAVITY_CONVERSATION_ID||process.env.CODEX_THREAD_ID;if(path===file&&id!==target)throw Error('Wrong thread')}
   return {
     receive({owner,bot,msg,text,media,muted}){
       if(!owner||!bot||!msg)return '未确认私聊身份，未入队。'

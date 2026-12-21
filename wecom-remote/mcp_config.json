@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "status": {
+      "command": "C:\\Program Files\\nodejs\\node.exe",
+      "args": [
+        "${PLUGIN_ROOT}/mcp.mjs"
+      ]
+    }
+  }
+}

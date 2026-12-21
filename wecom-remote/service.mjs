@@ -2,23 +2,23 @@ import fs from 'node:fs'
 import {inbox,file as inboxFile} from './lib/inbox.mjs'
 import path from 'node:path'
 import {createInterface} from 'node:readline'
-import {server} from './lib/rpc.mjs'
-import {adapter} from './lib/host.mjs'
+import {createAntigravityClient} from './lib/antigravity-client.mjs'
+import {antigravityAdapter} from './lib/antigravity-host.mjs'
 import {authStatus} from './lib/auth-status.mjs'
 import {createRemote} from './lib/core/remote.mjs'
 import {defaults,createBindCode,readBind,readUserConfig,validateCredentials} from './lib/core/config.mjs'
 
-const [dir,exe]=process.argv.slice(2)
+const [dir]=process.argv.slice(2)
 const file=name=>path.join(dir,name)
 const state=value=>fs.writeFileSync(file('state.txt'),value,'ascii')
-let api,remote,stopping=false,tick
+let host,remote,stopping=false,tick
 async function shutdown(restart=false){
   if(stopping)return
   stopping=true
   clearInterval(tick)
   const hard=setTimeout(()=>process.exit(1),7000)
-  try{await remote?.stop('Codex Remote offline',{notify:restart})}finally{
-    api?.close();clearTimeout(hard);process.exit(restart?10:0)
+  try{await remote?.stop('Antigravity Remote offline',{notify:restart})}finally{
+    host?.close?.();clearTimeout(hard);process.exit(restart?10:0)
   }
 }
 async function main(secret){
@@ -26,9 +26,18 @@ async function main(secret){
   const config={...defaults(dir),botId:settings.botId,secret,ownerUserId:readUserConfig(dir).ownerUserId||'',
     remoteConfirm:'ask',remoteConfirmTimeoutMs:300000}
   validateCredentials(config)
-  state('Opening Codex')
-  api=await server(exe,settings.root,()=>void shutdown())
-  const host=adapter(api,settings.root,()=>remote,{allowWrite:settings.allowWrite===true})
+  state('Connecting to Antigravity')
+  const client=createAntigravityClient({
+    dataDir:dir,
+    lsAddress:settings.lsAddress||process.env.ANTIGRAVITY_LS_ADDRESS,
+    csrfToken:settings.csrfToken||process.env.ANTIGRAVITY_CSRF_TOKEN,
+    agentApiExe:settings.agentApiExe||process.env.ANTIGRAVITY_AGENTAPI_EXE,
+    appDataDir:settings.appDataDir||process.env.ANTIGRAVITY_APP_DATA_DIR,
+    projectId:settings.projectId||process.env.ANTIGRAVITY_PROJECT_ID
+  })
+  // Verify the local Antigravity language server is reachable before connecting WeCom.
+  await client.listConversations({pageSize:1,includeArchived:false})
+  host=antigravityAdapter(client,settings.root,()=>remote,{allowWrite:settings.allowWrite===true,dataDir:dir})
   let fault=''
   remote=createRemote({dir,host,config,onRestart:()=>void shutdown(true)})
   state('Connecting to WeCom')
@@ -75,7 +84,7 @@ async function main(secret){
 const lines=createInterface({input:process.stdin})
 let first=true
 lines.on('line',line=>{
-  if(first){first=false;void main(line.trim()).catch(()=>{state('Startup failed. Verify Codex login and project path.');void shutdown()})}
+  if(first){first=false;void main(line.trim()).catch(e=>{state('Startup failed. Verify Antigravity LS address and token.');if(e?.message)process.stderr.write(e.message+'\n');void shutdown()})}
   else if(line==='stop')void shutdown()
 })
 lines.on('close',()=>void shutdown())

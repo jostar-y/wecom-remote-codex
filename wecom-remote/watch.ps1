@@ -1,17 +1,15 @@
 $ErrorActionPreference = 'Stop'
-$homeDir = Join-Path $env:LOCALAPPDATA 'CodexWeCom'
+$homeDir = Join-Path $env:LOCALAPPDATA 'AntigravityWeCom'
 $state = Join-Path $homeDir 'state.txt'
 $settings = Join-Path $homeDir 'settings.json'
 $token = Join-Path $homeDir 'secret.dpapi'
-$lock = [Threading.Mutex]::new($false,'Local\CodexWeComRemote_' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
+$lock = [Threading.Mutex]::new($false,'Local\AntigravityWeComRemote_' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value)
 try { $held = $lock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $held = $true }
 if (!$held) { exit }
 function Get-DesktopProcess {
-    Get-Process -Name Codex,ChatGPT -ErrorAction SilentlyContinue | Where-Object {
+    Get-Process -Name Antigravity -ErrorAction SilentlyContinue | Where-Object {
         $_.SessionId -eq [Diagnostics.Process]::GetCurrentProcess().SessionId -and
-        $_.Path -and $_.Path -notmatch '\\resources\\codex.exe$' -and
-        ($_.Path -match '\\OpenAI\.Codex_[^\\]+\\app\\(?:ChatGPT|Codex)\.exe$' -or
-          ($_.ProcessName -eq 'Codex' -and ($_.Path -match '\\app\\Codex\.exe$' -or $_.MainWindowHandle -ne 0)))
+        $_.Path -and $_.Path -match '\\antigravity\\Antigravity\.exe$'
     } | Select-Object -First 1
 }
 function Stop-Bridge {
@@ -31,16 +29,14 @@ try {
                 $child.Dispose()
                 $child = $null
             }
-            if (!$desktop) { Set-Content $state 'Waiting for Codex Desktop' -Encoding ascii }
+            if (!$desktop) { Set-Content $state 'Waiting for Antigravity' -Encoding ascii }
             elseif (!$child) {
                 $previous = $stamp
-                $exe = Join-Path (Split-Path $desktop.Path) 'resources\codex.exe'
-                if (!(Test-Path $exe)) { $exe = (Get-Command codex.exe).Source }
                 $node = (Get-Command node.exe).Source
                 $psi = [Diagnostics.ProcessStartInfo]::new()
                 $psi.FileName = $node
                 $psi.WorkingDirectory = $PSScriptRoot
-                $psi.Arguments = '"service.mjs" "' + $homeDir + '" "' + $exe + '"'
+                $psi.Arguments = '"service.mjs" "' + $homeDir + '"'
                 $psi.CreateNoWindow = $true
                 $psi.UseShellExecute = $false
                 $psi.RedirectStandardInput = $true

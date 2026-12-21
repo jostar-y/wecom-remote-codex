@@ -6,7 +6,7 @@ import path from 'node:path'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 const root=path.dirname(fileURLToPath(import.meta.url))
-const dir=path.join(process.env.LOCALAPPDATA||'','CodexWeCom')
+const dir=path.join(process.env.LOCALAPPDATA||'','AntigravityWeCom')
 function status(){
   if(!process.env.LOCALAPPDATA||!fs.existsSync(path.join(dir,'settings.json')))return 'Setup required. Run start.cmd once.'
   const file=path.join(dir,'state.txt')
@@ -18,7 +18,7 @@ function status(){
         if(['Muted','Monitoring all conversations','Retrying conversation list','Retrying unavailable conversations'].includes(activity))return line+' - '+activity
       }
       if(/^WeCom authentication rejected\. Error -?\d+(?: \((?:invalid Bot ID or Secret|signature rejected|bot disabled|bot not found)\))?$/.test(line))return line
-      if(/^(Connected and paired|Connected - pairing required|Waiting for Codex Desktop|Connecting to WeCom|Opening Codex|Starting|Connection\/authentication error\s*\d*)$/.test(line))return line
+      if(/^(Connected and paired|Connected - pairing required|Waiting for Antigravity|Connecting to WeCom|Connecting to Antigravity|Starting|Connection\/authentication error\s*\d*)$/.test(line))return line
     }
   }catch{}
   return 'Watcher unavailable. Check status.cmd.'

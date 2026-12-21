@@ -1,0 +1,25 @@
+{
+  "wecom-cancel-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Users\\ijerl\\.gemini\\config\\plugins\\wecom-remote\\cancel-hook.mjs\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  },
+  "wecom-sync-env": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "\"C:\\Program Files\\nodejs\\node.exe\" \"C:\\Users\\ijerl\\.gemini\\config\\plugins\\wecom-remote\\sync-env-hook.mjs\"",
+        "timeout": 5
+      }
+    ]
+  }
+}

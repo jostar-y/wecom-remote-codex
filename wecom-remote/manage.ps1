@@ -1,7 +1,7 @@
 param([ValidateSet('setup','pair','status','disable','update')][string]$Action='setup')
 $ErrorActionPreference='Stop'
-$dir=Join-Path $env:LOCALAPPDATA 'CodexWeCom'
-$link=Join-Path ([Environment]::GetFolderPath('Startup')) 'Codex WeCom Remote.lnk'
+$dir=Join-Path $env:LOCALAPPDATA 'AntigravityWeCom'
+$link=Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
 $token=Join-Path $dir 'secret.dpapi'
 $settings=Join-Path $dir 'settings.json'
 $state=Join-Path $dir 'state.txt'
@@ -62,7 +62,7 @@ if ($Action -eq 'update') {
     Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList ('-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'watch.ps1') + '"') -WindowStyle Hidden
     Start-Sleep -Seconds 5
     for ($i=0;$i -lt 30;$i++) {
-        if ((Get-Content $state -Raw) -match '^(Connected|WeCom authentication rejected|Startup error|Waiting for Codex Desktop)') { break }
+        if ((Get-Content $state -Raw) -match '^(Connected|WeCom authentication rejected|Startup error|Waiting for Antigravity)') { break }
         Start-Sleep -Seconds 1
     }
     Show-BridgeState
@@ -76,25 +76,22 @@ if ($Action -eq 'pair') {
     return
 }
 if ([int](node.exe -p "process.versions.node.split('.')[0]") -lt 22) { throw 'Node 22.19 or newer required' }
-$cli=Get-Command codex.exe -ErrorAction SilentlyContinue
-if (!$cli) {
-    $package=Get-AppxPackage OpenAI.Codex | Select-Object -First 1
-    $cli=Get-Command (Join-Path $package.InstallLocation 'app\resources\codex.exe')
-}
-& $cli.Source login status
-if ($LASTEXITCODE) { & $cli.Source login }
-if ($LASTEXITCODE) { throw 'Codex sign-in required' }
 Import-Module "$PSHOME\Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1" -ErrorAction Stop
 $defaultBot=''
-$root=Join-Path $env:USERPROFILE 'Documents\Codex'
-if (!(Test-Path $root)) { $root=Join-Path $env:USERPROFILE 'Documents' }
+$root=Join-Path $env:USERPROFILE 'Documents'
+$lsAddress=$env:ANTIGRAVITY_LS_ADDRESS
+$csrfToken=$env:ANTIGRAVITY_CSRF_TOKEN
+$projectId=$env:ANTIGRAVITY_PROJECT_ID
 if (Test-Path $settings) {
     $old=Get-Content $settings -Raw | ConvertFrom-Json
     $defaultBot=$old.botId
-    $root=$old.root
+    if ($old.root) { $root=$old.root }
+    if (!$lsAddress -and $old.lsAddress) { $lsAddress=$old.lsAddress }
+    if (!$csrfToken -and $old.csrfToken) { $csrfToken=$old.csrfToken }
+    if (!$projectId -and $old.projectId) { $projectId=$old.projectId }
 }
-Write-Host 'Close the old manual listener. The paired account can list and resume your saved Codex chats and receive files.'
-Write-Host 'Windows will start the listener with Codex Desktop under your account. Use disable.cmd to stop it.'
+Write-Host 'Close any previous manual listener. The paired account can list and message your Antigravity conversations and receive files.'
+Write-Host 'Windows will start the listener with Antigravity under your account. Use disable.cmd to stop it.'
 $prompt=if ($defaultBot) {'Bot ID (Enter to reuse saved ID)'} else {'WeCom long-connection Bot ID'}
 $bot=(Read-Host $prompt).Trim()
 if (!$bot) { $bot=$defaultBot }
@@ -113,22 +110,26 @@ $sec.Dispose()
 if ($reset) {
     if (Test-Path $settings) { Rename-Item -LiteralPath $settings -NewName 'disabled.json' }
     Start-Sleep -Seconds 13
-    Rename-Item -LiteralPath $dir -NewName ('CodexWeCom-archive-'+[guid]::NewGuid().ToString('N'))
+    Rename-Item -LiteralPath $dir -NewName ('AntigravityWeCom-archive-'+[guid]::NewGuid().ToString('N'))
 }
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
 [IO.File]::WriteAllText($token,$encrypted)
 if (Test-Path $state) { Set-Content $state 'Starting' -Encoding ascii }
 if (Test-Path $bind) { Remove-Item -LiteralPath $bind }
-@{botId=$bot;root=$root;allowWrite=$allow} | ConvertTo-Json | Set-Content $settings -Encoding utf8
+$cfgObj=@{botId=$bot;root=$root;allowWrite=$allow}
+if ($lsAddress) { $cfgObj.lsAddress=$lsAddress }
+if ($csrfToken) { $cfgObj.csrfToken=$csrfToken }
+if ($projectId) { $cfgObj.projectId=$projectId }
+$cfgObj | ConvertTo-Json | Set-Content $settings -Encoding utf8
 $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link)
 $shortcut.TargetPath=Join-Path $PSHOME 'powershell.exe'
 $shortcut.Arguments='-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'watch.ps1') + '"'
 $shortcut.WorkingDirectory=$PSScriptRoot
 $shortcut.Save()
 Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WindowStyle Hidden
-Write-Host 'Startup registered. Keep Codex Desktop open.'
+Write-Host 'Startup registered. Keep Antigravity open.'
 for ($i=0;$i -lt 35;$i++) {
     Start-Sleep -Seconds 1
-    if ((Test-Path $state) -and (Get-Content $state -Raw) -match '^(Connected|Waiting for Codex|Connection/authentication|Startup error|WeCom authentication rejected)') { break }
+    if ((Test-Path $state) -and (Get-Content $state -Raw) -match '^(Connected|Waiting for Antigravity|Connection/authentication|Startup error|WeCom authentication rejected)') { break }
 }
 Show-BridgeState

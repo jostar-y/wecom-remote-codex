@@ -2,13 +2,13 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "wecom-remote",
   "version": "0.2.7",
-  "description": "Control persistent Codex threads from WeCom on Windows, with session cards, approvals and automatic startup.",
+  "description": "Control persistent Antigravity conversations from WeCom on Windows, with session cards, recaps and automatic notifications.",
   "extensions": {
-    "com.openai": {
+    "com.google.antigravity": {
       "interface": {
         "displayName": "WeCom Remote",
-        "shortDescription": "Manage Codex sessions from WeCom",
-        "defaultPrompt": "Help me start and pair WeCom Remote."
+        "shortDescription": "Manage Antigravity conversations from WeCom",
+        "defaultPrompt": "Help me start and pair WeCom Remote for Antigravity."
       }
     }
   }

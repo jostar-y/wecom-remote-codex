@@ -5,7 +5,8 @@ const actions={
   wecom_claim_message:['claim','Claim one untrusted read-only question for this Desktop thread'],
   wecom_complete_message:['complete','Acknowledge a claimed question and erase its text']
 }
-export const inboxTools=process.env.CODEX_THREAD_ID===target?Object.entries(actions).map(([name,[op,description]])=>({
+const activeThreadId=process.env.ANTIGRAVITY_CONVERSATION_ID||process.env.CODEX_THREAD_ID
+export const inboxTools=activeThreadId&&activeThreadId===target?Object.entries(actions).map(([name,[op,description]])=>({
   name,description,annotations:{readOnlyHint:['status','pending'].includes(op)},
   inputSchema:{type:'object',properties:op==='complete'?{receipt:{type:'string',format:'uuid'}}:{},required:op==='complete'?['receipt']:[],additionalProperties:false}
 })):[]

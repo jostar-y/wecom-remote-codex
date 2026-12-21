@@ -1,5 +1,5 @@
 // The WeCom transport owns authentication, message dedupe, attachments and durable delivery.
-// The host adapter turns Codex session events into the turn/activity/result entries below;
+// The host adapter turns Antigravity conversation events into the turn/activity/result entries below;
 // a phone message's requestId is the identity of its loop, so late results never settle another loop.
 import {inbox as heartbeat, target as hbTarget} from "../inbox.mjs";
 import {phoneRoutes} from "../phone-route.mjs";
@@ -502,7 +502,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
     async function uploadMdDoc({ name, cwd, body, meta = "" }) {
         const base = `${slugName(name)}-${stampNow()}-${crypto.randomUUID().slice(0, 8)}.md`;
         const file = path.join(OUT_DIR, base);
-        const doc = `# ${stripCtrl(String(name || "Codex 会话"))}\n\n> ${[tilde(cwd || HOME), meta].filter(Boolean).join(" · ")}\n\n---\n\n${body}\n`;
+        const doc = `# ${stripCtrl(String(name || "Antigravity 会话"))}\n\n> ${[tilde(cwd || HOME), meta].filter(Boolean).join(" · ")}\n\n---\n\n${body}\n`;
         await fsp.writeFile(file, doc, { mode: 0o600 });
         return file;
     }
@@ -634,7 +634,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             return `新会话 · ${tilde(this.cwd)}`;
         }
     }
-    /** Codex 会话。active = 宿主里 Agent 已加载或正在运行，只用于引用路由；「最近会话」列表见 recentList。 */
+    /** Antigravity 会话。active = 宿主里 Agent 已加载或正在运行，只用于引用路由；「最近会话」列表见 recentList。 */
     class DshTarget extends Target {
         constructor(opts) {
             super("dsh", opts);
@@ -1588,7 +1588,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         "",
         "**Tips**",
         "",
-        "> 1. 首次在电脑运行 start.cmd，之后随 Codex Desktop 自动连接",
+        "> 1. 首次在电脑运行 start.cmd，之后随 Antigravity Desktop 自动连接",
         "> 2. 先发附件，5 分钟内补文字一并发送",
         "> 3. 引用消息，可发送回复给相应会话",
     ].join("\n");
@@ -1643,7 +1643,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         if (!models?.length && !all?.length) {
             return plainText({
                 head: "⚠️ 没有可选模型",
-                body: "Codex 里还没有配好可用的模型。",
+                body: "Antigravity 里还没有配好可用的模型。",
                 foot: "在电脑 Desktop 的设置里配置模型",
             });
         }
@@ -1795,7 +1795,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             facts.push({ keyname: "结果", value: r.text });
         const change = r.before && r.after ? `${fmtTok(r.before)} → ${fmtTok(r.after)}` : "已压缩";
         // DSH 的 /compact 不接受参数：带说明时照常压缩，并告知说明未生效。
-        const desc = instructions ? "已请求默认压缩，Codex 不支持指定重点" : "已请求压缩";
+        const desc = instructions ? "已请求默认压缩，Antigravity 不支持指定重点" : "已请求压缩";
         return stateCard({
             tag: "compact",
             icon: "🗜️",
@@ -1852,7 +1852,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             return plainText({ head: "⚠️ 读取权限模式失败", body: String(e?.message || e).slice(0, 120), foot: "稍后重试" });
         }
         if (!presets.length)
-            return plainText({ head: "⚠️ 没有权限模式", body: "当前 Codex 没有提供可切换的权限模式。" });
+            return plainText({ head: "⚠️ 没有权限模式", body: "当前 Antigravity 没有提供可切换的权限模式。" });
         const cur = t.permission || "";
         const label = (p) => (p.name && p.name !== p.value ? `${p.name}（${p.value}）` : p.value);
         if (arg) {
@@ -1935,7 +1935,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             return plainText({ head: "⚠️ 读取模式失败", body: String(e?.message || e).slice(0, 120), foot: "稍后重试" });
         }
         if (!presets.length)
-            return plainText({ head: "⚠️ 没有可选模式", body: "当前 Codex 没有提供 Agent 模式。" });
+            return plainText({ head: "⚠️ 没有可选模式", body: "当前 Antigravity 没有提供 Agent 模式。" });
         const label = (p) => presetLabel(p.id, p.name);
         const cur = t.preset || presets.find((p) => p.isDefault)?.id || "";
         const curLabel = cur ? presetLabel(cur, presets.find((p) => p.id === cur)?.name) : "";
@@ -2085,7 +2085,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
     async function applyGoal(t, op, objective = "") {
         const fail = (why) => plainText({ head: `⚠️ ${GOAL_DONE[op]}失败`, subject: t.label(), body: why, foot: "发送 `目标` 查看当前目标" });
         if (!host.goal)
-            return fail("当前 Codex 不支持目标。");
+            return fail("当前 Antigravity 不支持目标。");
         const running = op === "create" || op === "resume";
         // 设定或继续后续跑可能马上开始，先记为手机发起，续跑的结果才推回手机。
         const wasPhone = phoneSessions.has(t.sessionId);
@@ -2719,7 +2719,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             sid = await host.createSession({ ...(place.ws ? { workspaceId: place.ws.id } : place.cwd ? { cwd: place.cwd } : {}), ...(preset ? { agentPreset: preset.id } : {}) });
         }
         catch (e) {
-            return plainText({ head: "⚠️ 新建失败", subject: placeName(place), body: String(e?.message || e).slice(0, 120), foot: "确认电脑上的 Codex 正在运行" });
+            return plainText({ head: "⚠️ 新建失败", subject: placeName(place), body: String(e?.message || e).slice(0, 120), foot: "确认电脑上的 Antigravity 正在运行" });
         }
         const t = ensureTarget({ sessionId: sid, cwd: place.cwd });
         t.opened = true;
@@ -3128,7 +3128,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         if (rest && !force)
             return plainText({ head: "⚠️ 用法", body: "`重启` 或 `重启 force`（force 不等任务结束，结果不再回传）" });
         if (!onRestart)
-            return plainText({ head: "⚠️ 无法重启", body: "当前运行方式不支持远程重启。", foot: "请在电脑上重启 Codex" });
+            return plainText({ head: "⚠️ 无法重启", body: "当前运行方式不支持远程重启。", foot: "请在电脑上重启 Antigravity" });
         const busy = [...targets.values()].filter((t) => listedLive(t) && t.busy);
         if (busy.length && !force) {
             return plainText({
@@ -3141,7 +3141,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         later(() => onRestart(), 1500);
         return plainText({ head: "🔄 正在重启", body: "几秒后自动重连，连上后会收到一条确认。", foot: "Desktop 里的会话不受影响" });
     }
-    // ---- host 回调：Codex 会话事件 → Run / Target ----
+    // ---- host 回调：Antigravity 会话事件 → Run / Target ----
     function sessionSeen(info) {
         if (stopped || !info?.sessionId)
             return;
@@ -3431,7 +3431,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
             onMessage: handleCommand, onCard: handleCardCallback,
             shouldCoalesceText,
             onBind: (uid) => { saveOwner(DIR, uid); CFG.ownerUserId = uid; host.follow?.(following); onConfigWritten(); },
-            onKickExhausted: (msg) => notifyDesktop("Codex Remote 已断开", msg),
+            onKickExhausted: (msg) => notifyDesktop("Antigravity Remote 已断开", msg),
         };
         transport = createTransport ? createTransport(opts) : new WeComTransport(opts);
         transport.replaySpool?.(() => takeSpool(DIR), { ttlMs: SPOOL_TTL_MS, launched: () => takeLaunched(DIR) });
