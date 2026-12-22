@@ -1,4 +1,36 @@
-import {cancelFilePath,getCancel} from './lib/antigravity-cancel.mjs'
+import fs from 'node:fs'
+import path from 'node:path'
+import crypto from 'node:crypto'
+import {cancelFilePath,getCancel,defaultDataDir} from './lib/antigravity-cancel.mjs'
+
+function syncRuntimeEnvIfChanged(){
+  try{
+    const lsAddress=String(process.env.ANTIGRAVITY_LS_ADDRESS||'').trim()
+    const csrfToken=String(process.env.ANTIGRAVITY_CSRF_TOKEN||'').trim()
+    if(!lsAddress||!csrfToken)return
+    const dataDir=defaultDataDir()
+    const file=path.join(dataDir,'runtime-env.json')
+    try{
+      const prev=JSON.parse(fs.readFileSync(file,'utf8'))
+      if(prev?.lsAddress===lsAddress&&prev?.csrfToken===csrfToken)return
+    }catch{}
+    fs.mkdirSync(dataDir,{recursive:true})
+    const tmp=`${file}.${crypto.randomUUID()}`
+    try{
+      fs.writeFileSync(tmp,JSON.stringify({
+        lsAddress,
+        csrfToken,
+        agentApiExe:String(process.env.ANTIGRAVITY_AGENTAPI_EXE||'').trim(),
+        appDataDir:String(process.env.ANTIGRAVITY_APP_DATA_DIR||'').trim(),
+        projectId:String(process.env.ANTIGRAVITY_PROJECT_ID||'').trim(),
+        updatedAt:new Date().toISOString()
+      },null,2)+'\n',{encoding:'utf8',flag:'wx'})
+      fs.renameSync(tmp,file)
+    }finally{
+      fs.rmSync(tmp,{force:true})
+    }
+  }catch{}
+}
 
 async function readStdin(){
   const chunks=[]
@@ -7,6 +39,7 @@ async function readStdin(){
 }
 
 async function main(){
+  syncRuntimeEnvIfChanged()
   let payload={}
   try{
     const text=(await readStdin()).trim()
