@@ -42,7 +42,8 @@ try {
                 break
             }
             $desktop = Get-DesktopProcess
-            $stamp = (Get-Item $settings).LastWriteTimeUtc.Ticks
+            $envStamp = if (Test-Path -LiteralPath $runtimeEnv) { (Get-Item -LiteralPath $runtimeEnv).LastWriteTimeUtc.Ticks } else { 0 }
+            $stamp = ((Get-Item $settings).LastWriteTimeUtc.Ticks).ToString() + ':' + $envStamp.ToString()
             if ($child -and (!$desktop -or $stamp -ne $previous -or $child.HasExited)) {
                 Stop-Bridge
                 $child.Dispose()

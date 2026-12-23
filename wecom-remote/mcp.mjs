@@ -59,13 +59,25 @@ if (!(Test-Path -LiteralPath $link)) {
 }`
   try{spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})}catch{}
 }
+function launchWatcher(){
+  const script=`
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
+if (Test-Path -LiteralPath $link) {
+  Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $link + '"')
+}`
+  try{
+    const res=spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})
+    if(res.status===0)return
+  }catch{}
+  const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(root,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
+  ps.on('error',()=>{});ps.unref()
+}
 if(process.platform==='win32'){
   syncRuntimeEnv()
   ensureStartupShortcut()
   const cur=status()
   if(cur.startsWith('Watcher')){
-    const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(root,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
-    ps.on('error',()=>{});ps.unref()
+    launchWatcher()
   }
 }
 const name='wecom_remote_status'

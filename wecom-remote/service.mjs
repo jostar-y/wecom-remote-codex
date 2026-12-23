@@ -27,7 +27,7 @@ async function main(secret){
     remoteConfirm:'ask',remoteConfirmTimeoutMs:300000}
   validateCredentials(config)
   state('Connecting to Antigravity')
-  const client=createAntigravityClient({
+  const makeClient=()=>createAntigravityClient({
     dataDir:dir,
     lsAddress:settings.lsAddress||process.env.ANTIGRAVITY_LS_ADDRESS,
     csrfToken:settings.csrfToken||process.env.ANTIGRAVITY_CSRF_TOKEN,
@@ -35,8 +35,20 @@ async function main(secret){
     appDataDir:settings.appDataDir||process.env.ANTIGRAVITY_APP_DATA_DIR,
     projectId:settings.projectId||process.env.ANTIGRAVITY_PROJECT_ID
   })
-  // Verify the local Antigravity language server is reachable before connecting WeCom.
-  await client.listConversations({pageSize:1,includeArchived:false})
+  // Wait for Antigravity LS to become reachable, re-reading runtime-env.json on every retry.
+  let client
+  while(!stopping){
+    try{
+      client=makeClient()
+      await client.listConversations({pageSize:1,includeArchived:false})
+      break
+    }catch(e){
+      if(stopping)return
+      state('Waiting for Antigravity LS')
+      await new Promise(r=>setTimeout(r,3000))
+    }
+  }
+  if(stopping||!client)return
   host=antigravityAdapter(client,settings.root,()=>remote,{allowWrite:settings.allowWrite===true,dataDir:dir})
   let fault=''
   remote=createRemote({dir,host,config,onRestart:()=>void shutdown(true)})

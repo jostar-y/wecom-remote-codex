@@ -55,9 +55,12 @@ try{
   }
   ensureStartupShortcut(dataDir)
   if(process.platform==='win32'&&fs.existsSync(path.join(dataDir,'settings.json'))&&fs.existsSync(path.join(dataDir,'secret.dpapi'))){
-    const pluginDir=path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')).replace(/\//g,'\\')
-    const ps=spawn('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-File',path.join(pluginDir,'watch.ps1')],{windowsHide:true,stdio:'ignore',detached:true})
-    ps.on('error',()=>{});ps.unref()
+    const script=`
+$link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
+if (Test-Path -LiteralPath $link) {
+  Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $link + '"')
+}`
+    spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})
   }
 }catch{
   // Never block Antigravity session startup on hook I/O errors.
