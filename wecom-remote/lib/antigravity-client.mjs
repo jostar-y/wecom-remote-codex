@@ -167,7 +167,7 @@ export function createAntigravityClient(config={}){
     async deleteConversation(conversationId){
       return call('DeleteConversation',{conversationId})
     },
-    async sendMessage(conversationId,content,{model,title,asUser=true,cwd}={}){
+    async sendMessage(conversationId,content,{model,title,asUser=false,cwd}={}){
       const args=['send-message']
       if(title)args.push(`--title=${title}`)
       if(asUser){

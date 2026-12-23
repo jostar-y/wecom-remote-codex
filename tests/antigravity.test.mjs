@@ -139,8 +139,8 @@ test('antigravity client sends Connect headers, paginates conversations, and inv
   const updated=await client.updateConversation('c-new',{archived:false})
   assert.equal(updated.annotations.archived,false)
 
-  await client.sendMessage('c-new','hello world',{model:'pro',asUser:true})
-  assert.deepEqual(agentCalls[0].args,['agentapi','send-message','--as-user','--model=pro','c-new','hello world'])
+  await client.sendMessage('c-new','hello world',{model:'pro'})
+  assert.deepEqual(agentCalls[0].args,['agentapi','send-message','c-new','hello world'])
   assert.equal(agentCalls[0].env.ANTIGRAVITY_CSRF_TOKEN,'test-csrf-token')
 })
 

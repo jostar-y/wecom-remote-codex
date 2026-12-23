@@ -215,7 +215,7 @@ export function antigravityAdapter(client,root,remote,{
 
       await client.sendMessage(id,text,{
         model:p.model,
-        asUser:true,
+        asUser:false,
         cwd:fs.existsSync(root)?root:undefined
       })
 
@@ -278,7 +278,7 @@ export function antigravityAdapter(client,root,remote,{
         // Antigravity agentapi delivers follow-up messages directly without separate steer RPC.
         const p=choices(id)
         const body=styles[p.style]?styles[p.style]+'\n\n'+text:text
-        await client.sendMessage(id,body,{model:p.model,asUser:true,cwd:fs.existsSync(root)?root:undefined})
+        await client.sendMessage(id,body,{model:p.model,asUser:false,cwd:fs.existsSync(root)?root:undefined})
         remote()?.turnMerge?.(id,rpcId)
         return
       }
