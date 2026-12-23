@@ -25,14 +25,21 @@ function ensureStartupShortcut(dataDir){
   if(process.platform!=='win32')return
   if(!fs.existsSync(path.join(dataDir,'settings.json'))||!fs.existsSync(path.join(dataDir,'secret.dpapi')))return
   const pluginDir=path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1')).replace(/\//g,'\\')
+  const escaped=pluginDir.replace(/'/g,"''")
   const script=`
 $link = Join-Path ([Environment]::GetFolderPath('Startup')) 'Antigravity WeCom Remote.lnk'
-if (!(Test-Path -LiteralPath $link)) {
-  $ps = Join-Path $PSHOME 'powershell.exe'
+$wscript = Join-Path $env:SystemRoot 'System32\\wscript.exe'
+$vbs = Join-Path '${escaped}' 'watch.vbs'
+$needs = !(Test-Path -LiteralPath $link)
+if (!$needs) {
+  $cur = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+  if ($cur.TargetPath -ne $wscript -or $cur.Arguments -ne ('"' + $vbs + '"')) { $needs = $true }
+}
+if ($needs) {
   $s = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-  $s.TargetPath = $ps
-  $s.Arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path '${pluginDir.replace(/'/g,"''")}' 'watch.ps1') + '"'
-  $s.WorkingDirectory = '${pluginDir.replace(/'/g,"''")}'
+  $s.TargetPath = $wscript
+  $s.Arguments = '"' + $vbs + '"'
+  $s.WorkingDirectory = '${escaped}'
   $s.Save()
 }`
   spawnSync('powershell.exe',['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{windowsHide:true,timeout:4000,stdio:'ignore'})

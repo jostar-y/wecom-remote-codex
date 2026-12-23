@@ -122,11 +122,11 @@ if ($csrfToken) { $cfgObj.csrfToken=$csrfToken }
 if ($projectId) { $cfgObj.projectId=$projectId }
 $cfgObj | ConvertTo-Json | Set-Content $settings -Encoding utf8
 $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($link)
-$shortcut.TargetPath=Join-Path $PSHOME 'powershell.exe'
-$shortcut.Arguments='-NoProfile -NonInteractive -WindowStyle Hidden -File "' + (Join-Path $PSScriptRoot 'watch.ps1') + '"'
+$shortcut.TargetPath=Join-Path $env:SystemRoot 'System32\wscript.exe'
+$shortcut.Arguments='"' + (Join-Path $PSScriptRoot 'watch.vbs') + '"'
 $shortcut.WorkingDirectory=$PSScriptRoot
 $shortcut.Save()
-Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WindowStyle Hidden
+Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments
 Write-Host 'Startup registered. Keep Antigravity open.'
 for ($i=0;$i -lt 35;$i++) {
     Start-Sleep -Seconds 1
