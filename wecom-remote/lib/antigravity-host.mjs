@@ -28,6 +28,7 @@ export function antigravityAdapter(client,root,remote,{
   allowWrite=false,
   dataDir,
   cancelFile,
+  projectNames={},
   pollIntervalMs=1200,
   turnTimeoutMs=10*60*1000,
   idleGraceMs=8000
@@ -35,6 +36,55 @@ export function antigravityAdapter(client,root,remote,{
   const appDataDir=client.config.appDataDir
   const defaultProjectId=client.config.projectId||''
   const activeCancelFile=cancelFile||cancelFilePath(dataDir)
+  const nameMap=projectNames&&typeof projectNames==='object'?projectNames:{}
+  const projectLabel=pid=>{
+    if(!pid)return ''
+    if(nameMap[pid])return String(nameMap[pid]).trim()
+    const short=pid.slice(0,8)
+    if(nameMap[short])return String(nameMap[short]).trim()
+    if(resolvedProjectNames.has(pid))return resolvedProjectNames.get(pid)
+    return ''
+  }
+  const resolvedProjectNames=new Map()
+  const resolvingProjects=new Set()
+
+  function parseWorkspaceLabel(rawJson){
+    try{
+      const parsed=JSON.parse(rawJson)
+      const meta=parsed?.response?.conversationMetadata?.metadata
+      const uri=meta?.workspaces?.[0]?.workspaceFolderAbsoluteUri||meta?.workspaceUris?.[0]||''
+      if(!uri)return ''
+      const decoded=decodeURIComponent(String(uri)).replace(/^file:\/\/\//i,'').replace(/[\\/]+$/,'')
+      const base=path.basename(decoded).replace(/\.git$/i,'')
+      return base||''
+    }catch{
+      return ''
+    }
+  }
+
+  async function resolveProjectNames(rows){
+    if(typeof client.getConversationMetadata!=='function')return
+    const pendingByProject=[]
+    const seen=new Set()
+    for(const c of rows){
+      const pid=c?.metadata?.projectId
+      if(!pid||pid==='outside-of-project'||seen.has(pid)||projectLabel(pid)||resolvingProjects.has(pid))continue
+      seen.add(pid)
+      pendingByProject.push([pid,c.id])
+    }
+    await Promise.all(pendingByProject.map(async([pid,cid])=>{
+      resolvingProjects.add(pid)
+      try{
+        const res=await client.getConversationMetadata(cid)
+        const label=parseWorkspaceLabel(res?.stdout||'')
+        if(label)resolvedProjectNames.set(pid,label)
+      }catch{
+        // Leave fallback UUID prefix when metadata lookup fails.
+      }finally{
+        resolvingProjects.delete(pid)
+      }
+    }))
+  }
   const sessions=new Map()
   const running=new Map()
   const pending=new Map()
@@ -85,7 +135,7 @@ export function antigravityAdapter(client,root,remote,{
   const monitor=antigravityNotifications(
     client,
     appDataDir,
-    (c,text)=>remote().desktopResult(toInfo(c),text),
+    (info,text)=>remote().desktopResult(info,text),
     {toInfo}
   )
 
@@ -244,19 +294,21 @@ export function antigravityAdapter(client,root,remote,{
     },
     async listSessions(){
       const rows=await client.listAllConversations({includeArchived:false,limit:500})
+      await resolveProjectNames(rows)
       return rows.map(c=>toInfo(remember(c)))
     },
     async workspaces(){
       const map=new Map()
       if(defaultProjectId){
-        map.set(defaultProjectId,{id:defaultProjectId,path:root||defaultProjectId,title:root?path.basename(root)||defaultProjectId:defaultProjectId.slice(0,8),sessionIds:[]})
+        map.set(defaultProjectId,{id:defaultProjectId,path:root||defaultProjectId,title:projectLabel(defaultProjectId)||(root?path.basename(root)||defaultProjectId:defaultProjectId.slice(0,8)),sessionIds:[]})
       }else if(root){
         map.set(root,{id:root,path:root,title:path.basename(root)||root,sessionIds:[]})
       }
       for(const c of sessions.values()){
         const pid=c.metadata?.projectId||'outside-of-project'
         if(!map.has(pid)){
-          const title=pid==='outside-of-project'?'Outside Project':pid.slice(0,8)
+          const mapped=projectLabel(pid)
+          const title=mapped||(pid==='outside-of-project'?'Outside Project':pid.slice(0,8))
           map.set(pid,{id:pid,path:pid,title,sessionIds:[]})
         }
         map.get(pid).sessionIds.push(c.id)

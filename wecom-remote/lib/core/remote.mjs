@@ -895,7 +895,7 @@ export function createRemote({ host, dir, config, log: echo = () => { }, createT
         return pin < 0 ? Number.MAX_SAFE_INTEGER : 2 + pin;
     }
     function recentList(scope = null) {
-        const pool = [...targets.values()].filter((t) => t.kind === "dsh" && !t.closed && !t.sub && !isArchived(t.sessionId) && inScope(t.sessionId, scope));
+        const pool = [...targets.values()].filter((t) => t.kind === "dsh" && !t.closed && !t.sub && !isArchived(t.sessionId) && inScope(t.sessionId, scope) && (t.name || t.hint || t.running || t.key === currentKey));
         return pool.sort((a, b) => recentRank(a) - recentRank(b) || b.lastActivity - a.lastActivity).slice(0, RECENT_MAX);
     }
     let shuttingDown = "";

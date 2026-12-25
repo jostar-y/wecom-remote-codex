@@ -186,7 +186,7 @@ test('antigravity host adapter handles binding, session creation, prompt watchin
     disconnect(){},
     async sendMessage(to,data){sent.push([to,data])}
   })
-  const host=antigravityAdapter(client,dir,()=>r,{dataDir:dir,pollIntervalMs:20,idleGraceMs:500})
+  const host=antigravityAdapter(client,dir,()=>r,{dataDir:dir,projectNames:{'proj-main':'My Repo','abc12345-0000-0000-0000-000000000000':'Work'},pollIntervalMs:20,idleGraceMs:500})
   const config={...defaults(dir),botId:'ag-bot',secret:'dummy-token',remoteConfirm:'ask',nameWaitMs:20}
   r=createRemote({host,dir,config,createTransport:opts=>new WeComTransport({...opts,client:wecomClient,textCoalesceMs:1})})
   r.start()
@@ -204,6 +204,17 @@ test('antigravity host adapter handles binding, session creation, prompt watchin
   await assert.rejects(host.setPermission('conv-1','workspace-write'))
   await say('创建会话')
   assert.ok(convs.has('conv-1'))
+
+  const ws=await host.workspaces()
+  assert.equal(ws.items.find(w=>w.id==='proj-main').title,'My Repo')
+
+  // Verify automatic workspace label resolution via getConversationMetadata fallback.
+  convs.set('conv-auto',{id:'conv-auto',metadata:{projectId:'proj-auto-1234'},annotations:{title:'Auto'},state:{runState:'RUN_STATE_IDLE',updateTime:new Date().toISOString()}})
+  client.getConversationMetadata=async()=>({stdout:JSON.stringify({response:{conversationMetadata:{metadata:{workspaces:[{workspaceFolderAbsoluteUri:'file:///d:/work_hook'}]}}}})
+  })
+  await host.listSessions()
+  const wsAuto=await host.workspaces()
+  assert.equal(wsAuto.items.find(w=>w.id==='proj-auto-1234').title,'work_hook')
 
   const cancelRes=await host.cancel('conv-1')
   assert.equal(cancelRes.kind,'success')
@@ -250,13 +261,14 @@ test('antigravity notifications forward newly completed replies once and skip ru
   const monitor=antigravityNotifications(
     {async listAllConversations(){return rows}},
     appDataDir,
-    async(conv,text)=>{delivered.push([conv.id,text])}
+    async(info,text)=>{delivered.push([info.sessionId,info.title,text])},
+    {toInfo:c=>({sessionId:c.id,title:c.annotations?.title||'Titled'})}
   )
   monitor.follow(true)
   monitor.handled('handled-1','0')
   await monitor.poll()
   await monitor.poll()
-  assert.deepEqual(delivered,[['active-1','fresh answer']])
+  assert.deepEqual(delivered,[['active-1','Titled','fresh answer']])
 })
 
 test('cancel marker and PreToolUse hook deny cancelled conversations and allow others',async t=>{

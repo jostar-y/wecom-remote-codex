@@ -49,7 +49,11 @@ async function main(secret){
     }
   }
   if(stopping||!client)return
-  host=antigravityAdapter(client,settings.root,()=>remote,{allowWrite:settings.allowWrite===true,dataDir:dir})
+  host=antigravityAdapter(client,settings.root,()=>remote,{
+    allowWrite:settings.allowWrite===true,
+    dataDir:dir,
+    projectNames:settings.projectNames||{}
+  })
   let fault=''
   remote=createRemote({dir,host,config,onRestart:()=>void shutdown(true)})
   state('Connecting to WeCom')
